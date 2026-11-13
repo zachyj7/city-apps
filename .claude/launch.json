@@ -1,0 +1,80 @@
+{
+ "version": "0.0.1",
+ "configurations": [
+  {
+   "name": "hourfall",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "Hourfall/hourfall/scripts/serve.py",
+    "8131"
+   ],
+   "port": 8131
+  },
+  {
+   "name": "clockrate",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "-m",
+    "http.server",
+    "8124",
+    "--directory",
+    "ClockRate/clockrate/www"
+   ],
+   "port": 8124
+  },
+  {
+   "name": "bigmoney",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "BigMoney/bigmoney/scripts/serve.py",
+    "8141"
+   ],
+   "port": 8141
+  },
+  {
+   "name": "gamenight",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "FamilyTiles/gamenight/scripts/serve.py",
+    "8151"
+   ],
+   "port": 8151
+  },
+  {
+   "name": "home",
+   "runtimeExecutable": "python",
+   "runtimeArgs": [
+    "-m",
+    "http.server",
+    "8160",
+    "--directory",
+    "C:/Users/theza/AppData/Local/Temp/claude/7bca09832bf96937/db4c974c-3958-4c75-ae16-9f6f274b6c5e/scratchpad/site"
+   ],
+   "port": 8160
+  },
+  {
+   "name": "clipforge-test",
+   "runtimeExecutable": "C:/Users/theza/Documents/ClipForge/.venv/Scripts/python.exe",
+   "runtimeArgs": [
+    "-c",
+    "import os,sys; os.chdir('C:/Users/theza/Documents/ClipForge'); sys.path.insert(0,'.'); os.environ['CLIPFORGE_NO_BROWSER']='1'; os.environ['CLIPFORGE_PORT']='8766'; from clipforge.server import main; main()"
+   ],
+   "port": 8766
+  },
+  {
+   "name": "dadtrivia",
+   "runtimeExecutable": "node",
+   "runtimeArgs": [
+    "FamilyTiles/gamenight/worker/node_modules/wrangler/bin/wrangler.js",
+    "dev",
+    "--config",
+    "DadTrivia/dadtrivia/worker/wrangler.toml",
+    "--port",
+    "8170",
+    "--ip",
+    "127.0.0.1"
+   ],
+   "port": 8170
+  }
+ ]
+}
