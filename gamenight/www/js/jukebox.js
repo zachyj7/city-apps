@@ -7,6 +7,8 @@
 // Spotify plays whole songs only to people signed in to Spotify in that browser; everyone else hears a
 // 30-second preview. The referee waits for the longest player before moving on (see jukedur in room.js).
 
+import { Humper, loadFonts } from './humper.js';
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -88,12 +90,15 @@ export class Jukebox {
     this.cur = null;                      // the song loaded in the player: { id, src, ref, yt | sp, ended }
     this.blocked = false;                 // the browser wants a tap before it plays sound
     this.open = false;
+    this.humper = new Humper(this);
     this.wire();
     setInterval(() => this.tick(), 2000);
   }
 
   refNow() { return Date.now() + this.off; }
   elapsed(now) { return Math.max(0, (now.paused || this.refNow()) - now.at); }
+  // where in the video the song should be (ms): a song cut from a longer video starts partway in
+  vpos(now) { return (now.st || 0) * 1000 + this.elapsed(now); }
 
   // A new snapshot from the referee.
   state(S) {
@@ -101,9 +106,10 @@ export class Jukebox {
     if (S && S.at) this.off = S.at - Date.now();
     this.sync();
     this.render();
+    if (this.humper.isOpen) this.humper.update();
   }
 
-  stop() { this.S = null; this.unload(); this.show(false); this.render(); }
+  stop() { this.S = null; this.unload(); this.show(false); this.humper.close(); this.render(); }
 
   /* -- the player: load the song that is on, keep it in step -- */
   sync() {
@@ -133,7 +139,7 @@ export class Jukebox {
         if (this.cur !== c) return;
         c.yt = new YT.Player(el, {
           videoId: now.ref, width: '100%', height: '100%',
-          playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, start: Math.floor(this.elapsed(now) / 1000) },
+          playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, start: Math.floor(this.vpos(now) / 1000), ...(now.en != null ? { end: now.en } : {}) },
           events: {
             onReady: () => { if (this.cur !== c) return; c.ready = true; c.yt.setVolume(this.vol); this.keepInStep(true); this.checkBlocked(c); },
             onStateChange: e => {
@@ -173,7 +179,10 @@ export class Jukebox {
     if (c.yt) {
       const p = c.yt;
       if (now.paused) { if (p.getPlayerState() === 1) p.pauseVideo(); return; }
-      if (Math.abs(p.getCurrentTime() * 1000 - want) > DRIFT) p.seekTo(want / 1000, true);
+      // a song cut from a longer video is over at its end time, whatever the player is doing
+      if (now.en != null && want >= now.dur) { if (p.getPlayerState() === 1) p.pauseVideo(); this.ended(c); return; }
+      const at = this.vpos(now);
+      if (Math.abs(p.getCurrentTime() * 1000 - at) > DRIFT) p.seekTo(at / 1000, true);
       if (first || p.getPlayerState() === 2) p.playVideo();
     } else if (c.sp) {
       const p = c.sp;
@@ -199,6 +208,8 @@ export class Jukebox {
   }
 
   reportDur(c, ms) {
+    const now = this.S && this.S.juke && this.S.juke.now;
+    if (now && now.id === c.id && now.en != null) return;   // its length is already known
     if (!ms || !isFinite(ms) || Math.abs(ms - c.durSent) < 1500) return;
     c.durSent = ms;
     this.send({ t: 'jukedur', id: c.id, dur: Math.round(ms) });
@@ -240,6 +251,7 @@ export class Jukebox {
       else if (a === 'rm') this.send({ t: 'jukerm', id: b.dataset.id });
       else if (a === 'up') this.send({ t: 'jukeup', id: b.dataset.id });
       else if (a === 'tap') this.unlock(true);
+      else if (a === 'dingle') this.dingle();
     });
     $('#jukeBox').addEventListener('change', e => {
       if (e.target.id === 'jukeMute') { this.on = !e.target.checked; store.set('jmute', !this.on); this.sync(); this.render(); }
@@ -251,13 +263,16 @@ export class Jukebox {
     });
   }
 
+  // Dinglebert Humpershmink mode: the 1970s jukebox for the Engelbert Humperdinck album (js/humper.js).
+  dingle() { this.show(false); this.humper.open(); }
+
   // A tap in the panel counts as the go-ahead to play sound: start the player if it was waiting for one.
   unlock(force) {
     const c = this.cur;
     if (!c || !c.ready || !(this.blocked || force)) return;
     const now = this.S && this.S.juke && this.S.juke.now;
     if (!now || now.paused) return;
-    if (c.yt) { c.yt.seekTo(this.elapsed(now) / 1000, true); c.yt.playVideo(); }
+    if (c.yt) { c.yt.seekTo(this.vpos(now) / 1000, true); c.yt.playVideo(); }
     if (c.sp) { c.sp.play(); setTimeout(() => { if (this.cur === c) c.sp.seek(this.elapsed(now) / 1000); }, 600); }
   }
 
@@ -267,7 +282,7 @@ export class Jukebox {
     $('#jukeBox').setAttribute('aria-hidden', String(!this.open));
     $('#jukeBtn').setAttribute('aria-expanded', String(this.open));
     $('#jukeBtn').classList.toggle('on', this.open);
-    if (this.open) this.render();
+    if (this.open) { loadFonts(); this.render(); }
   }
 
   render() {
@@ -282,6 +297,7 @@ export class Jukebox {
       : `<p class="jqempty">${now ? 'Nothing up next. Add another song!' : ''}</p>`;
   }
   songHTML(x) {
+    if (x.code) return `<span class="jsrc jcode" title="Humpershmink jukebox ${esc(x.code)}">${esc(x.code)}</span><span class="jsong"><b>${esc(x.title)}</b><small><i class="jdot" style="background:${esc(dotColor(x.rc))}"></i>${esc(x.by)}</small></span>`;
     return `<span class="jsrc ${x.src}" title="${x.src === 'yt' ? 'YouTube' : 'Spotify'}">${x.src === 'yt' ? '▶' : '●'}</span><span class="jsong"><b>${esc(x.title)}</b><small><i class="jdot" style="background:${esc(dotColor(x.rc))}"></i>${esc(x.by)}</small></span>`;
   }
   renderNow() {

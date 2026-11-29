@@ -526,8 +526,8 @@ function renderStatus() {
   el.title = labels[A.status] || A.status;
   el.querySelector('span').textContent = labels[A.status] || A.status;
   const cam = $('#camBtn');
-  // on: just the camera icon (the words got cut off); a tap turns it off
-  cam.innerHTML = A.camOn ? ic('cam') : `${ic('camoff')}<span>Camera</span>`;
+  // just the icon, on or off (the label is for screen readers); a tap turns it on or off
+  cam.innerHTML = A.camOn ? ic('cam') : ic('camoff');
   cam.setAttribute('aria-label', A.camOn ? 'Turn camera off' : 'Turn camera on');
   cam.title = A.camOn ? 'Turn camera off' : 'Turn camera on';
   cam.classList.toggle('on', A.camOn);

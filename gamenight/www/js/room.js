@@ -95,7 +95,13 @@ export class Room {
       if (!it || J.q.length >= 100) return;
       J.n = (J.n || 0) + 1;
       const item = { id: 'j' + J.n, ...it, by: p.name, rc: p.rc };
-      if (J.now) J.q.push(item); else this.jukePlay(item);
+      if (m.now && J.now) {
+        // play it right away. A song from the queue that was on goes back to the front of it; one Humpershmink
+        // jukebox pick simply replaces another.
+        const { at, paused, dur, ...was } = J.now;   // eslint-disable-line no-unused-vars
+        if (!was.code) J.q.unshift(was);
+        this.jukePlay(item);
+      } else if (J.now) J.q.push(item); else this.jukePlay(item);
       return this.push();
     }
     const id = String(m.id || '');
@@ -111,6 +117,7 @@ export class Room {
     // How long the song is, as someone's player sees it. Spotify plays only a 30-second preview to people not
     // signed in to Spotify, so the longest wins: the song isn't over until the people hearing all of it are done.
     if (m.t === 'jukedur') {
+      if (now.en != null) return;   // a song cut from a longer video: its length is already known
       const d = Number(m.dur);
       if (isFinite(d) && d > 0 && d < 6 * 3600e3 && d > (now.dur || 0) + 1000) { now.dur = Math.round(d); this.push(); }
       return;
@@ -125,7 +132,8 @@ export class Room {
       return this.push();
     }
   }
-  jukePlay(item) { this.s.juke.now = item ? { ...item, at: Date.now(), paused: null, dur: 0 } : null; }
+  // (a song cut from a longer video already knows how long it is)
+  jukePlay(item) { this.s.juke.now = item ? { ...item, at: Date.now(), paused: null, dur: item.en != null ? (item.en - item.st) * 1000 : 0 } : null; }
   jukeNext() { this.jukePlay(this.s.juke.q.shift() || null); }
   // In case nobody's player says the song is over (nobody listening, say), move on a little after it should end.
   jukeTimer() {
@@ -777,7 +785,14 @@ function cleanTrack(m) {
   const ok = m.src === 'yt' ? /^[A-Za-z0-9_-]{11}$/.test(ref) : m.src === 'sp' ? /^(track|episode):[A-Za-z0-9]{22}$/.test(ref) : false;
   if (!ok) return null;
   const title = String(m.title || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (m.src === 'yt' ? 'YouTube video' : 'Spotify song');
-  return { src: m.src, ref, title };
+  const out = { src: m.src, ref, title };
+  // one song out of a longer YouTube video (an album): from st to en seconds, with its jukebox code (like "A5")
+  const st = Number(m.st), en = Number(m.en);
+  if (m.src === 'yt' && isFinite(st) && isFinite(en) && st >= 0 && en > st && en <= 36000) {
+    out.st = Math.round(st); out.en = Math.round(en);
+    if (/^[A-Z]\d{1,2}$/.test(String(m.code || ''))) out.code = String(m.code);
+  }
+  return out;
 }
 const jukeElapsed = now => (now.paused || Date.now()) - now.at;
 

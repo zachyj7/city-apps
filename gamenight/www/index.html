@@ -17,7 +17,8 @@
 <link rel="stylesheet" href="games.css">
 <link rel="stylesheet" href="boards.css">
 <link rel="stylesheet" href="cardtable.css">
-<link rel="stylesheet" href="jukebox.css"></head>
+<link rel="stylesheet" href="jukebox.css">
+<link rel="stylesheet" href="humper.css"></head>
 <body>
 
 <!-- Icons, drawn once and reused everywhere with <use href="#i-name">. -->
@@ -98,7 +99,7 @@
     <span id="status" class="status"><i></i><span></span></span>
     <span class="spacer"></span>
     <div class="hright">
-      <button id="jukeBtn" class="btn hbtn" aria-label="Jukebox" aria-expanded="false" title="Jukebox"><svg class="ic"><use href="#i-music"/></svg><span class="hlabel">Music</span><span class="jbars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+      <button id="jukeBtn" class="btn hbtn" aria-label="Jukebox" aria-expanded="false" title="Jukebox"><svg class="ic"><use href="#i-music"/></svg><span class="jbars" aria-hidden="true"><i></i><i></i><i></i></span></button>
       <button id="camBtn" class="btn hbtn"></button>
       <button id="micBtn" class="btn hbtn" hidden></button>
       <button id="setBtn" class="btn hbtn" aria-label="Settings" aria-expanded="false"><svg class="ic"><use href="#i-settings"/></svg><span class="hlabel">Settings</span></button>
@@ -144,11 +145,12 @@
     <div id="jukePlayer" class="jplayer" hidden></div>
     <label class="setrow jonrow"><span class="setlabel"><svg class="ic"><use href="#i-micoff"/></svg>Mute the music on this device</span><input type="checkbox" class="switch" id="jukeMute"></label>
     <form id="jukeForm" class="jform" autocomplete="off">
-      <input id="jukeUrl" type="text" inputmode="url" placeholder="Paste a YouTube or Spotify link" aria-label="YouTube or Spotify link">
+      <input id="jukeUrl" type="text" inputmode="url" placeholder="Paste YouTube link" aria-label="Paste a YouTube link (Spotify links work too)">
       <button class="btn go" type="submit"><svg class="ic"><use href="#i-plus"/></svg><span>Add</span></button>
     </form>
     <p id="jukeMsg" class="jmsg" role="status"></p>
     <div id="jukeQ"></div>
+    <button type="button" class="btn jmode" data-j="dingle">🎉 Dinglebert Humpershmink mode</button>
   </div>
   <div id="wBox" class="card popover wbox" hidden role="dialog" aria-label="Whisper"></div>
   <div id="rpsBox" class="card popover rpsbox" hidden role="dialog" aria-label="Rock paper scissors"></div>

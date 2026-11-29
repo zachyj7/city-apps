@@ -231,8 +231,7 @@ header .gname, header .tname, header .status.good { display: none !important; }
 header { padding-right: 10px; }
 .hright { display: flex; gap: 8px; justify-content: flex-end; width: 200px; flex: none; }
 .hright .hbtn { min-width: 0; justify-content: center; }
-.hright #camBtn { flex: 1 1 auto; overflow: hidden; }
-.hright #camBtn.on { flex: none; padding-left: .7em; padding-right: .7em; }
+.hright #camBtn { flex: none; overflow: hidden; padding-left: .7em; padding-right: .7em; }
 .hright #camBtn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hright #setBtn, .hright #micBtn { flex: none; padding-left: .7em; padding-right: .7em; }
 .hright #setBtn .hlabel, .hright #micBtn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

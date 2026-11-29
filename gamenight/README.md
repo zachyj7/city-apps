@@ -159,6 +159,11 @@ Mexican Train rules (from the RNK Gaming sheet) with the family's house rules.
 - Spotify plays whole songs only to people signed in to Spotify in that browser, a 30-second preview to everyone
   else; the queue waits for the people hearing the whole song. Playlists and albums aren't accepted (add songs
   one at a time). A browser that won't play sound until the page is tapped starts the music on the first tap.
+- **Dinglebert Humpershmink mode** (rainbow button in the jukebox) opens a 1970s jukebox for Engelbert
+  Humperdinck's *Legacy of Love* (one long YouTube video). Tap a title strip, or punch a code (A1-A14 for CD one,
+  B1-B12 for CD two) into the keypad and press SELECT: that song plays straight away for everyone, from its
+  timestamp to the next song's (`js/humper.js`, `humper.css`). A regular song it interrupts goes back to the front
+  of the queue; one jukebox pick just replaces another.
 - The queue is kept by the referee like everything else (`s.juke` in `js/room.js`); each browser plays it with
   the official YouTube and Spotify embedded players (`js/jukebox.js`).
 
