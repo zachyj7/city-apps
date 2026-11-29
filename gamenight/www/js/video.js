@@ -23,6 +23,7 @@ export class Video {
     this.peer = null;
     this.blank = null;
     this.want = [];             // who we should have a call with (see sync)
+    this.camPeers = new Set();  // which of them have their camera on (their picture should keep moving)
     this.micId = '';            // the microphone chosen in Settings ('' = the device's default)
     this.healT = 0;
   }
@@ -55,6 +56,8 @@ export class Video {
     // Calls drop now and then (a phone sleeps, Safari gives up on one): check every few seconds and dial again.
     clearInterval(this.healT);
     this.healT = setInterval(() => this.sync(this.want), 5000);
+    clearInterval(this.frozenT);
+    this.frozenT = setInterval(() => this.checkFrozen(), 2000);
     peer.on('call', call => {
       const id = call.peer, mine = this.calls.get(id);
       // Both of us dialled at once (say we both turned a camera on): keep the call from the lower id, on both sides.
@@ -123,6 +126,13 @@ export class Video {
     this.watchCall(call);
   }
 
+  // The Reconnect video button: a fresh call to id now (the old one stays up until the new one has a picture).
+  reconnect(id) {
+    if (!this.peer || !this.peer.id || this.peer.destroyed || id === this.peer.id) return false;
+    this.dial(id);
+    return true;
+  }
+
   hangUpAll() {
     for (const c of this.calls.values()) try { c.close(); } catch (e) { /* ignore */ }
     for (const pv of this.prev.values()) try { pv.call.close(); } catch (e) { /* ignore */ }
@@ -130,8 +140,9 @@ export class Video {
   }
 
   // Keep a call open to every other player at the table. The lower id dials so each pair has one call.
-  sync(ids) {
+  sync(ids, camIds) {
     this.want = ids;
+    if (camIds) this.camPeers = new Set(camIds);
     if (!this.peer || !this.peer.id || this.peer.destroyed) return;
     const want = new Set(ids), now = Date.now();
     for (const [id, pv] of [...this.prev]) if (!want.has(id)) this.drop(id, pv.call);
@@ -150,6 +161,24 @@ export class Video {
       if (c ? this.stale.has(id) && c.got : this.peer.id < id) this.dial(id);
     }
     for (const c of this.calls.values()) this.tune(c);   // (the share of upload for each call changes with how many there are)
+  }
+
+  // A picture that stops moving while the call still says it is connected (the network dropped the video but
+  // not the call): count the frames that arrive, and dial again if none have for a while. Only for people whose
+  // camera is on (the blank picture hardly changes).
+  async checkFrozen() {
+    const now = Date.now();
+    for (const [id, c] of [...this.calls]) {
+      const pc = c.peerConnection;
+      if (!c.got || !pc || pc.connectionState !== 'connected' || !this.camPeers.has(id)) { c.framesAt = 0; continue; }
+      let frames = -1;
+      try {
+        (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video') frames = Math.max(frames, r.framesDecoded || r.framesReceived || 0); });
+      } catch (e) { continue; }
+      if (frames < 0 || this.calls.get(id) !== c) continue;
+      if (!c.framesAt || frames !== c.frames) { c.frames = frames; c.framesAt = now; continue; }
+      if (now - c.framesAt > 5000) { c.framesAt = now; this.dial(id); }   // frozen: a fresh call (the old one stays up until it has a picture)
+    }
   }
 
   // Make a call as close to live as it can be. Each setting is a request the browser may ignore (Safari ignores
@@ -222,6 +251,14 @@ export class Video {
     }
     // faces move: tell the encoder smooth motion matters more than fine detail
     for (const t of this.cam.getVideoTracks()) try { t.contentHint = 'motion'; } catch (e) { /* not supported */ }
+    // The camera can stop by itself (another app took it, the computer slept, it was unplugged): everyone would
+    // see the last picture frozen. Start it again; if that can't be done, send the blank picture.
+    const cam = this.cam;
+    for (const t of cam.getVideoTracks()) t.addEventListener('ended', () => {
+      if (this.cam !== cam) return;
+      for (const k of cam.getTracks()) k.stop();
+      this.cameraOn(fake).then(() => this.onChange(), () => { if (this.cam === cam) { this.cam = null; this.redial(); this.onChange(); } });
+    });
     this.redial();
     return this.cam;
   }
@@ -257,7 +294,7 @@ export class Video {
   // Hang up every call and turn the camera off.
   stopAll() {
     this.hangUpAll();
-    clearInterval(this.healT); this.want = [];
+    clearInterval(this.healT); clearInterval(this.frozenT); this.want = [];
     this.cameraOff();
     this.peer = null;
   }

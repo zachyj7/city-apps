@@ -280,7 +280,8 @@ function setState(S) {
   }
   A.lastPlayed = pk;
   if (A.hand && (A.hand.ending || A.hand.turnNo !== S.turnNo)) A.hand = null;
-  A.video.sync(S.players.filter(p => p.on && p.peer && p.pid !== pid).map(p => p.peer));
+  const others = S.players.filter(p => p.on && p.peer && p.pid !== pid);
+  A.video.sync(others.map(p => p.peer), others.filter(p => p.cam).map(p => p.peer));
   flip(null, renderAll);
   help.state();
   // Statistics and coach are for Number Tiles only.
@@ -593,6 +594,13 @@ function syncL() {
   A.lAsk = Date.now();
   send({ t: 'lmark', on: true, ...c });
 }
+
+// A picture the browser paused (the tab was in the background, a phone switched apps, the element was moved)
+// stays frozen on its last frame: start any paused ones again.
+function replayVideos() { for (const v of videoEls.values()) if (v.isConnected && v.paused && v.srcObject) v.play().catch(() => {}); }
+setInterval(replayVideos, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) replayVideos(); });
+window.addEventListener('pageshow', replayVideos);
 
 function videoFor(key, stream, mirror, muted) {
   let v = videoEls.get(key);
@@ -2151,6 +2159,11 @@ document.addEventListener('click', e => {
     return;
   }
   if (act.startsWith('rps')) { rpsAct(act, b); return; }
+  if (act === 'redial') {   // a frozen, black or missing picture: call them again (fixes both directions)
+    const q = A.S && A.S.players.find(x => x.pid === b.dataset.pid);
+    if (q && q.peer && A.video.reconnect(q.peer)) toast(`Reconnecting video with ${q.name}…`); else toast('Not connected yet. Try again in a moment.');
+    return;
+  }
   if (act === 'whisper') { openWhisper(b.dataset.pid); return; }  if (act === 'wclose') { closeWhisper(); return; }
   if (act === 'wnoteclose') { $('#wNote').hidden = true; return; }
   if (act === 'joinlobby') { $('#code').value = b.dataset.code; if (STAT_PROFILES.includes($('#prof').value)) $('#joinForm').requestSubmit(); else { $('#prof').focus(); $('#joinErr').textContent = 'Choose your name, then join.'; } return; }
@@ -2463,8 +2476,8 @@ function rpsAct(act, b) {
   if (act === 'rpsno' && live) { send({ t: 'rps', a: 'no', id: g.id }); A.rps = null; showRps(false); return; }
   if (act === 'rpsback') { A.rps = null; renderRps(); }
 }
-// Tapping someone's face (their webcam) opens a little menu: whisper to them (any time), or rock paper
-// scissors (during any game).
+// Tapping someone's face (their webcam) opens a little menu: whisper to them (any time), rock paper
+// scissors (during any game), or reconnect the video call with them.
 function seatMenu(seat) {
   let m = $('#seatMenu');
   if (!seat) { if (m) m.hidden = true; return; }
@@ -2472,7 +2485,8 @@ function seatMenu(seat) {
   if (!p) return;
   if (!m) { m = document.createElement('div'); m.id = 'seatMenu'; m.className = 'card seatmenu'; m.setAttribute('role', 'menu'); document.body.appendChild(m); }
   m.innerHTML = (p.cpu ? '' : `<button class="btn" role="menuitem" data-act="whisper" data-pid="${esc(p.pid)}"><span class="rpsico" aria-hidden="true">🤫</span>Whisper to ${esc(p.name)}</button>`)
-    + (rpsOn() ? `<button class="btn" role="menuitem" data-act="rpsask" data-pid="${esc(p.pid)}"><span class="rpsico" aria-hidden="true">✊✋✌️</span>Rock paper scissors with ${esc(p.name)}</button>` : '');
+    + (rpsOn() ? `<button class="btn" role="menuitem" data-act="rpsask" data-pid="${esc(p.pid)}"><span class="rpsico" aria-hidden="true">✊✋✌️</span>Rock paper scissors with ${esc(p.name)}</button>` : '')
+    + (!p.cpu && p.peer ? `<button class="btn" role="menuitem" data-act="redial" data-pid="${esc(p.pid)}"><span class="rpsico" aria-hidden="true">🔄</span>Reconnect video with ${esc(p.name)}</button>` : '');
   if (!m.innerHTML) { m.hidden = true; return; }
   m.hidden = false;
   const r = seat.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
