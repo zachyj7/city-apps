@@ -3,10 +3,11 @@
 // again with the real tracks (see redial). The old call keeps running until the new one has a picture, so
 // nobody's face goes black while it connects.
 //
-// Kept as close to live as the network allows (see tune): 30 frames a second, the smallest playback buffer the
+// Kept as close to live as the network allows (see tune): 15 frames a second (plenty for faces, and half the data of 30, which matters when a call goes
+// through the paid relay), the smallest playback buffer the
 // browser will keep, smooth motion before sharpness when the connection is weak, and the calls' packets marked
 // as urgent.
-const FPS = 30;
+const FPS = 15;
 const CAM = {
   video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: FPS } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -194,9 +195,9 @@ export class Video {
         else if ('playoutDelayHint' in r && r.playoutDelayHint !== 0) r.playoutDelayHint = 0;   // older Chrome
       } catch (e) { /* not supported here */ }
     }
-    // Outgoing: up to 30 frames a second; on a weak connection keep the motion smooth and let the picture get a
+    // Outgoing: up to 15 frames a second; on a weak connection keep the motion smooth and let the picture get a
     // little softer (rather than freezing); share the upload between the calls; mark the packets as urgent.
-    const bitrate = Math.round(Math.min(900e3, Math.max(250e3, 3e6 / Math.max(1, this.calls.size))));
+    const bitrate = Math.round(Math.min(350e3, Math.max(120e3, 1.2e6 / Math.max(1, this.calls.size))));
     for (const s of pc.getSenders()) {
       const kind = s.track && s.track.kind;
       if (!kind || !s.getParameters) continue;

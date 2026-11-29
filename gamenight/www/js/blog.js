@@ -157,8 +157,8 @@ paper scissors picks are passed only to the people involved.</p>
 <section id="b-video">
 <h2>Faces around the table</h2>
 <p>Video is a <b>mesh</b>: every pair of players keeps one two-way WebRTC call (<code>video.js</code>). With eight
-people that is 28 calls, which is fine at the sizes used here: cameras are asked for 320×240 at 30 frames a
-second. All the numbers are "ideal" rather than strict, because a strict frame-rate limit made some MacBook
+people that is 28 calls, which is fine at the sizes used here: cameras are asked for 320×240 at 15 frames a
+second, at most 350 kbit/s per call (less the more people there are). All the numbers are "ideal" rather than strict, because a strict frame-rate limit made some MacBook
 cameras refuse to start in Safari.</p>
 <p>Every call is tuned to be as close to live as the network allows. Each browser is asked to keep the smallest
 playback buffer it can (<code>jitterBufferTarget</code>), the picture keeps its frame rate and gets a little softer
