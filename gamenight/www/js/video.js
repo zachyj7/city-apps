@@ -1,6 +1,7 @@
 // Faces around the table. Every pair of players keeps one two-way video call (a mesh: fine for 8 people
-// at small sizes). Calls start with a blank picture and silent sound; turning the camera on swaps the real
-// tracks into every call, so nobody has to redial.
+// at small sizes). Calls start with a blank picture and silent sound; turning the camera on dials everyone
+// again with the real tracks (see redial). The old call keeps running until the new one has a picture, so
+// nobody's face goes black while it connects.
 //
 // Kept as close to live as the network allows (see tune): 30 frames a second, the smallest playback buffer the
 // browser will keep, smooth motion before sharpness when the connection is weak, and the calls' packets marked
@@ -15,6 +16,8 @@ export class Video {
   constructor(onChange) {
     this.onChange = onChange;
     this.calls = new Map();     // remote peer id -> call
+    this.prev = new Map();      // remote peer id -> { call, stream }: the call being replaced, kept until the new one has a picture
+    this.stale = new Set();     // remote peer ids whose call doesn't carry what we send now (dialled again by sync)
     this.streams = new Map();   // remote peer id -> MediaStream
     this.cam = null;            // our camera + mic stream
     this.peer = null;
@@ -47,47 +50,104 @@ export class Video {
   outStream() { return new MediaStream([this.track('video'), this.track('audio')].filter(Boolean)); }
 
   setPeer(peer) {
-    for (const c of this.calls.values()) try { c.close(); } catch (e) { /* ignore */ }
-    this.calls.clear(); this.streams.clear();
+    this.hangUpAll();
     this.peer = peer;
     // Calls drop now and then (a phone sleeps, Safari gives up on one): check every few seconds and dial again.
     clearInterval(this.healT);
     this.healT = setInterval(() => this.sync(this.want), 5000);
     peer.on('call', call => {
-      const old = this.calls.get(call.peer);
-      if (old) try { old.close(); } catch (e) { /* ignore */ }
+      const id = call.peer, mine = this.calls.get(id);
+      // Both of us dialled at once (say we both turned a camera on): keep the call from the lower id, on both sides.
+      if (mine && mine.out && !mine.got && this.peer.id < id) { try { call.close(); } catch (e) { /* ignore */ } return; }
+      this.replace(id);
+      this.stale.delete(id);   // our answer carries what we send now
       this.watchCall(call);
       call.answer(this.outStream());
     });
     this.onChange();
   }
 
+  // A new call to id is about to take over: keep the current one (if it has a picture) until the new one does.
+  replace(id) {
+    const cur = this.calls.get(id);
+    if (!cur) return;
+    this.calls.delete(id);
+    if (cur.got && alive(cur)) {
+      const pv = this.prev.get(id);
+      if (pv) try { pv.call.close(); } catch (e) { /* ignore */ }
+      this.prev.set(id, { call: cur, stream: this.streams.get(id) });
+    } else try { cur.close(); } catch (e) { /* ignore */ }
+  }
+
   watchCall(call) {
     const id = call.peer;
     this.calls.set(id, call);
-    const timer = setTimeout(() => { if (!this.streams.has(id) && this.calls.get(id) === call) this.drop(id, call); }, 20000);
-    call.on('stream', s => { clearTimeout(timer); if (this.calls.get(id) === call) { this.streams.set(id, s); this.tune(call); this.onChange(); } });
+    const timer = setTimeout(() => { if (!call.got && this.calls.get(id) === call) this.drop(id, call); }, 20000);
+    call.on('stream', s => {
+      clearTimeout(timer);
+      if (this.calls.get(id) !== call) return;
+      call.got = true;
+      this.streams.set(id, s);
+      const pv = this.prev.get(id);   // the new call has a picture: the old one can go
+      if (pv) { this.prev.delete(id); try { pv.call.close(); } catch (e) { /* ignore */ } }
+      this.tune(call); this.onChange();
+    });
     if (call.peerConnection) call.peerConnection.addEventListener('connectionstatechange', () => { if (call.peerConnection.connectionState === 'connected') this.tune(call); });
     call.on('close', () => this.drop(id, call));
     call.on('error', () => this.drop(id, call));
   }
 
   drop(id, call) {
+    const pv = this.prev.get(id);
+    if (pv && pv.call === call) { this.prev.delete(id); try { call.close(); } catch (e) { /* ignore */ } return; }
     if (this.calls.get(id) !== call) return;
     this.calls.delete(id); this.streams.delete(id);
     try { call.close(); } catch (e) { /* ignore */ }
+    // The new call didn't work out: go back to the old one if it is still going, and try again later.
+    if (pv) {
+      this.prev.delete(id);
+      if (alive(pv.call)) { this.calls.set(id, pv.call); if (pv.stream) this.streams.set(id, pv.stream); this.stale.add(id); }
+      else try { pv.call.close(); } catch (e) { /* ignore */ }
+    }
     this.onChange();
+  }
+
+  // Dial id with what we send now, in place of any call there is.
+  dial(id) {
+    let call;
+    try { call = this.peer.call(id, this.outStream()); } catch (e) { return; }
+    if (!call) return;
+    call.out = true;
+    this.stale.delete(id);
+    this.replace(id);
+    this.watchCall(call);
+  }
+
+  hangUpAll() {
+    for (const c of this.calls.values()) try { c.close(); } catch (e) { /* ignore */ }
+    for (const pv of this.prev.values()) try { pv.call.close(); } catch (e) { /* ignore */ }
+    this.calls.clear(); this.streams.clear(); this.prev.clear(); this.stale.clear();
   }
 
   // Keep a call open to every other player at the table. The lower id dials so each pair has one call.
   sync(ids) {
     this.want = ids;
     if (!this.peer || !this.peer.id || this.peer.destroyed) return;
-    const want = new Set(ids);
-    for (const [id, c] of this.calls) if (!want.has(id)) this.drop(id, c);
+    const want = new Set(ids), now = Date.now();
+    for (const [id, pv] of [...this.prev]) if (!want.has(id)) this.drop(id, pv.call);
+    for (const [id, c] of [...this.calls]) {
+      if (!want.has(id)) { this.drop(id, c); continue; }
+      // A call whose connection died without hanging up (a phone that slept, a network that changed) shows a
+      // frozen or black picture for good: hang it up, so it gets dialled again.
+      const st = c.peerConnection && c.peerConnection.connectionState;
+      if (st === 'disconnected') { c.lost = c.lost || now; } else c.lost = 0;
+      if (st === 'failed' || st === 'closed' || (c.lost && now - c.lost > 8000)) this.drop(id, c);
+    }
+    for (const id of [...this.stale]) if (!want.has(id)) this.stale.delete(id);
     for (const id of want) {
-      if (this.calls.has(id) || id === this.peer.id || !(this.peer.id < id)) continue;
-      try { this.watchCall(this.peer.call(id, this.outStream())); } catch (e) { /* try again next time */ }
+      if (id === this.peer.id) continue;
+      const c = this.calls.get(id);
+      if (c ? this.stale.has(id) && c.got : this.peer.id < id) this.dial(id);
     }
     for (const c of this.calls.values()) this.tune(c);   // (the share of upload for each call changes with how many there are)
   }
@@ -132,16 +192,11 @@ export class Video {
   // Call everyone again with what we send now. Used when the camera or microphone starts or stops: swapping the
   // picture into a call that started with the blank one leaves it black in Safari, while a fresh call works
   // everywhere. The other side answers the new call in place of the old one.
+  // Until a new call has a picture the old one carries on, with the picture swapped in where the browser can.
   redial() {
-    if (!this.peer || !this.peer.id || this.peer.destroyed) return this.swapTracks();
-    for (const [id, old] of [...this.calls]) {
-      let call;
-      try { call = this.peer.call(id, this.outStream()); } catch (e) { continue; }
-      if (!call) continue;
-      this.calls.delete(id);
-      try { old.close(); } catch (e) { /* ignore */ }
-      this.watchCall(call);
-    }
+    this.swapTracks();
+    if (!this.peer || !this.peer.id || this.peer.destroyed) return;
+    for (const id of [...this.calls.keys()]) this.dial(id);
   }
 
   swapTracks() {
@@ -201,8 +256,7 @@ export class Video {
 
   // Hang up every call and turn the camera off.
   stopAll() {
-    for (const c of this.calls.values()) try { c.close(); } catch (e) { /* ignore */ }
-    this.calls.clear(); this.streams.clear();
+    this.hangUpAll();
     clearInterval(this.healT); this.want = [];
     this.cameraOff();
     this.peer = null;
@@ -212,6 +266,11 @@ export class Video {
     if (this.cam) for (const t of this.cam.getAudioTracks()) t.enabled = on;
   }
   hasMic() { return !!(this.cam && this.cam.getAudioTracks().length); }
+}
+
+function alive(call) {
+  const st = call && call.peerConnection && call.peerConnection.connectionState;
+  return !!st && st !== 'closed' && st !== 'failed';
 }
 
 // Ask for each in turn until one works. Blocked permission or no device: stop at once, the rest would fail too.

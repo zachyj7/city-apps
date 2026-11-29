@@ -166,7 +166,9 @@ on a weak connection rather than freezing (<code>degradationPreference</code>), 
 the calls, and the calls' packets are marked as urgent so home routers that honour it send them first.</p>
 <p>A neat detail: calls start <i>before</i> anyone turns their camera on. Each call begins with a blank picture
 (a black canvas turned into a video track with <code>captureStream</code>) and silent sound. Turning the camera on
-swaps the real tracks into every existing call with <code>replaceTrack</code>, so nobody has to redial. Camera
+swaps the real tracks into every existing call with <code>replaceTrack</code> and also dials everyone again
+(Safari leaves a swapped-in picture black); the old call keeps running until the new one has a picture, so
+nobody's face blinks out. Calls whose connection quietly dies are noticed and redialled within seconds. Camera
 audio uses the browser's echo cancellation, noise suppression and automatic gain.</p>
 <p>Settings has a volume slider for each person, done with the <b>Web Audio API</b> (each person's sound runs
 through its own gain node), a microphone picker, and a microphone test that records four seconds with
