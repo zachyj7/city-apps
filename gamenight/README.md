@@ -149,6 +149,19 @@ Mexican Train rules (from the RNK Gaming sheet) with the family's house rules.
 - Computers: Easy looks one move ahead with plenty of luck, Medium a few moves, Hard deeper (`chess.js`,
   `checkers.js`, `mancala.js`; the screens are in `boardview.js` and `boards.css`).
 
+## Jukebox
+
+- The **Music** button (top right, in the lobby and every game) opens the jukebox. Anyone pastes a YouTube or
+  Spotify song link and it joins the queue everyone shares. Anyone can **Pause** (for everyone), **Skip**, move a
+  song to play next, or take one off the queue.
+- The music plays on every device in step, unless that device switches on **Mute the music on this device**.
+  The volume slider is per device (YouTube only; Spotify's player has no volume control, so use the device's).
+- Spotify plays whole songs only to people signed in to Spotify in that browser, a 30-second preview to everyone
+  else; the queue waits for the people hearing the whole song. Playlists and albums aren't accepted (add songs
+  one at a time). A browser that won't play sound until the page is tapped starts the music on the first tap.
+- The queue is kept by the referee like everything else (`s.juke` in `js/room.js`); each browser plays it with
+  the official YouTube and Spotify embedded players (`js/jukebox.js`).
+
 ## Tap someone's face: whispers and rock paper scissors
 
 - Tap anyone's face (their webcam) to open a little menu for them.
@@ -172,7 +185,8 @@ Mexican Train rules (from the RNK Gaming sheet) with the family's house rules.
   (♣ black club, ♥ red heart, ♠ blue spade, ◆ orange diamond, drawn solid with a fine dark edge). The two jokers in each set show a photo each (`www/img/joker.jpg` and `joker2.jpg`) with JOKER under it. **A− / A+** makes everything bigger or smaller.
 - Each player's rack is a wedge rack with their name pressed into the edge, in their color
   (yellow, red, blue, green, pink, purple, black or white).
-- The rack has 3 rows of slots, and each tile stands in a groove. Tiles stay where you put them, so you can
+- The rack has 3 rows of slots, and each tile stands in a groove. The rightmost column has slots too, except in
+  the bottom row, where the Space tile stands. Tiles stay where you put them, so you can
   leave gaps. Drag a tile onto another and that one slides aside; or tap a tile, then tap an empty slot
   (with several tiles chosen, tapping an empty spot lets go of them instead: a group is moved by dragging).
   Pressing the same sort button twice undoes the sort.
@@ -210,6 +224,10 @@ Mexican Train rules (from the RNK Gaming sheet) with the family's house rules.
   helper can't see or touch their cards or tiles, and **Stop** ends control too. It shows the game
   page only, not the rest of their device (`js/help.js`). The helper can also lock the Statistics and coach page
   for the whole table (and open it again); the referee checks the sign-in before it changes.
+- **Other sign-ins** (same place, checked the same way): Audrey (a quick peek at Gabe's tiles), Nina (hide her own
+  tiles), Matt (**Numbers** by Fit engraves a number under every rack slot), Gabe (**Blog: how Game Night was built**
+  in Settings, `js/blog.js`), and Josh (a big L over his own forehead in his webcam for everyone, kept on his face
+  with on-device MediaPipe face detection, until he signs out; `js/lmark.js`).
 - **Statistics and coach** (top of Settings, open to everyone unless the helper has locked it): a coach, then each player's turns, tiles played, draws
   and biggest play. The coach plays back, step by step, the best play for your last turn once it is over (starting from
   your rack as you had it, rows and all; the arrows, dots or arrow keys go back and forth between steps), and

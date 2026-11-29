@@ -4,6 +4,9 @@ import { Net } from './net.js';
 import { Video } from './video.js';
 import { initHelp } from './help.js';
 import { initStats } from './stats.js';
+import { Jukebox } from './jukebox.js';
+import { LMarks } from './lmark.js';
+import { showBlog } from './blog.js';
 import { tile, analyze, openingPoints, checkTurn, groupsOf, tidyPos, autoSplit, COLOR_NAMES, OPEN_POINTS, BOARD_W, BIG_TILE } from './rules.js';
 import { GAMES, GAME_IDS, COLORS, cfgFor, winsOf, BOARD_GAMES, PROFILES, GUEST, STAT_PROFILES, isHex } from './games.js';
 import { allRecs, mergeRecs, lifeWins, lifeTable } from './lifetime.js';
@@ -72,6 +75,7 @@ const cleanCode = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '').s
 
 const A = {
   fit: (() => { try { return localStorage.getItem('jg-fit') === '1'; } catch (e) { return false; } })(),   // Fit: on until switched off
+  slotNums: (() => { try { return localStorage.getItem('jg-slotnums') === '1'; } catch (e) { return false; } })(),   // Matt's numbered slots
   S: null, net: null, video: null, name: '', code: '',
   W: null,            // my turn in progress: { turnNo, pos: {id: [x, y]}, rack: [ids], startTable, startPos, startRack }
   hist: [], sel: new Set(), order: [], seen: new Set(), fresh: new Map(), loose: new Set(), bu: null,
@@ -224,6 +228,8 @@ function setState(S) {
   if (S.phase !== 'play' || !S.id || S.id.stage !== 'swap') A.iswap = null;
   rpsState();
   updateNotice();
+  juke.state(S);
+  syncL();
   // the host can list or unlist the lobby from Settings at any time, games included
   $('#listedRow').hidden = !isHost();
   $('#listedOn').checked = !S.unlisted;
@@ -410,8 +416,8 @@ function gapAt(g, r, c) {
   // the row was full: its last tile goes to the first free slot further down (never back into the space just
   // made); with none below, to the first free slot anywhere else
   for (let rr = r + 1; rr < g.length; rr++) { const cc = g[rr].indexOf(null); if (cc >= 0) { g[rr][cc] = out; return; } }
-  for (let rr = 0; rr <= r; rr++) for (let cc = 0; cc < n; cc++) if (g[rr][cc] == null && !(rr === r && cc === c)) { g[rr][cc] = out; return; }
-  g.push([out, ...Array(n - 1).fill(null)]);
+  for (let rr = 0; rr <= r; rr++) for (let cc = 0; cc < g[rr].length; cc++) if (g[rr][cc] == null && !(rr === r && cc === c)) { g[rr][cc] = out; return; }
+  g.push([out, ...Array(fullW(g) - 1).fill(null)]);
 }
 
 // The Space button: puts a space just before each selected tile. On the table that splits a set in two;
@@ -510,7 +516,7 @@ function tileHTML(id, extra = '', style = '', inner = '') {
 }
 
 // The rack and buttons go first: the table then sizes itself to the room that is left.
-function renderAll() { renderStatus(); renderSeats(); renderMe(); renderCenter(); }
+function renderAll() { renderStatus(); renderSeats(); lmarks.update(A.S); renderMe(); renderCenter(); }
 
 function renderStatus() {
   const labels = { host: 'Connected', client: 'Connected', joining: 'Joining…', reconnecting: 'Reconnecting…', connecting: 'Connecting…', offline: 'No connection, retrying…' };
@@ -576,6 +582,16 @@ function renderVolumes(force) {
 /* Seats: one card per person, kept between updates so videos keep playing. */
 const seatEls = new Map();
 const videoEls = new Map();
+const lmarks = new LMarks(id => seatEls.get(id));   // Josh's L, kept on his forehead (js/lmark.js)
+// Signed in as Josh: ask the referee to put the L up (it stays until he signs out). Asked again if it is missing,
+// say after joining a lobby, but not more than every few seconds (the referee checks the sign-in each time).
+function syncL() {
+  if (A.role !== 'josh' || !A.S || !me() || (A.S.ls && A.S.ls[pid]) || Date.now() - (A.lAsk || 0) < 4000) return;
+  const c = help.cred();
+  if (!c) return;
+  A.lAsk = Date.now();
+  send({ t: 'lmark', on: true, ...c });
+}
 
 function videoFor(key, stream, mirror, muted) {
   let v = videoEls.get(key);
@@ -607,7 +623,8 @@ function seatEl(p) {
 /* Each player's rack layout (which slots have a tile, row by row) goes to everyone, so the little rack by
    their face shows their tiles where they really are. Only the shape is shared, never which tiles they are. */
 const layOf = g => {
-  const rows = g.map(r => r.map(x => (x == null ? '0' : '1')).join(''));
+  const w = g.length ? g[0].length : 0;   // (the Space tile's row is a slot short: padded out here)
+  const rows = g.map(r => r.map(x => (x == null ? '0' : '1')).join('').padEnd(w, '0'));
   while (rows.length > ROWS && !rows[rows.length - 1].includes('1')) rows.pop();
   return rows;
 };
@@ -1137,7 +1154,8 @@ function openBadge(opened, extra = '') {
 
 /* ---------------- sign-in extras, beside Fit ----------------
    Audrey: a quick peek at Gabe's tiles, once a minute, only while Gabe is in the lobby.
-   Nina: a switch that turns her own tiles face down on her screen. */
+   Nina: a switch that turns her own tiles face down on her screen.
+   Matt: a switch that engraves a number under every slot of the Number Tiles rack. */
 const PEEK_COOL = 60000, PEEK_SHOW = 5000;
 A.peekAt = 0;
 const gabe = () => A.S && A.S.players.find(p => p.prof === 'Gabe' && p.on && !p.cpu && p.pid !== pid);
@@ -1147,11 +1165,23 @@ function peekBtn() {
   return left ? `<button class="sortbtn peekbtn" data-act="peek" disabled title="Ready again in ${left} seconds" aria-label="Peek ready again in ${left} seconds">${ic('eye')}<span class="long">${left}s</span></button>`
     : `<button class="sortbtn peekbtn" data-act="peek" title="Sneak a peek at Gabe's tiles" aria-label="Peek at Gabe's tiles">${ic('eye')}<span class="long">Peek</span></button>`;
 }
-function secretTools() {
+const slotNumsOn = () => A.role === 'matt' && A.slotNums;
+function secretTools(rack) {
   let h = '';
   if (A.role === 'audrey' && gabe()) h += peekBtn();
   if (A.role === 'nina') h += `<button class="sortbtn ${A.hideTiles ? 'on' : ''}" data-act="hidetiles" aria-pressed="${!!A.hideTiles}" title="${A.hideTiles ? 'Show my tiles' : 'Hide my tiles'}" aria-label="Hide my tiles">${ic(A.hideTiles ? 'eyeoff' : 'eye')}<span class="long">${A.hideTiles ? 'Hidden' : 'Hide'}</span></button>`;
+  if (A.role === 'matt' && rack) h += `<button class="sortbtn ${A.slotNums ? 'on' : ''}" data-act="slotnums" aria-pressed="${!!A.slotNums}" title="${A.slotNums ? 'Hide the slot numbers' : 'Number the slots'}" aria-label="Number the slots">${ic('hash')}<span class="long">Numbers</span></button>`;
   return h;
+}
+// The engraved numbers: a layer over the rack (not inside the slot grid, whose children are the slots),
+// one number just under each slot, counting left to right along each row and on down the rows.
+function renderSlotNums(rack, g, show) {
+  let layer = rack.querySelector('.slotnums');
+  rack.classList.toggle('numbered', !!show);
+  if (!show) { if (layer) layer.remove(); return; }
+  if (!layer) { layer = document.createElement('div'); layer.className = 'slotnums'; layer.setAttribute('aria-hidden', 'true'); rack.appendChild(layer); }
+  let n = 0;
+  layer.innerHTML = [...g.children].map(k => (k.classList.contains('corner') ? '' : `<span style="left:${g.offsetLeft + k.offsetLeft}px;top:${g.offsetTop + k.offsetTop + k.offsetHeight + 9}px;width:${k.offsetWidth}px">${++n}</span>`)).join('');
 }
 // the countdown on the Peek button, without redrawing the rack
 setInterval(() => {
@@ -1259,7 +1289,7 @@ function renderMe() {
     tools += `<button class="sortbtn" data-act="undo" aria-label="Undo" title="Undo" ${A.hist.length ? '' : 'disabled'}>${ic('undo')}<span class="long">Undo</span></button>`;
     tools += `<button class="sortbtn" data-act="reset" aria-label="Reset" title="Reset" ${placed || (A.W && A.hist.length) ? '' : 'disabled'}>${ic('reset')}<span class="long">Reset</span></button>`;
   }
-  tools += secretTools();
+  tools += secretTools(true);
   tools += `<button class="sortbtn ${A.fit ? 'on' : ''}" data-act="fit" aria-pressed="${A.fit}" aria-label="Fit the whole table on screen" title="Fit the whole table on screen">${ic('fit')}<span class="long">Fit</span></button>`;
   $('#rackTools').innerHTML = tools;
   let html = '';
@@ -1282,6 +1312,12 @@ function renderMe() {
 /* ---------------- the rack: 3 rows of slots, gaps allowed ---------------- */
 
 const ROWS = 3, GAP = 5;
+// The Space tile stands in the last slot of the bottom row (row ROWS - 1), so that row is one slot shorter than
+// the others; every other row (including any extra rows below) has a slot in the Space tile's column.
+const SPACE_ROW = ROWS - 1;
+const rowW = (r, cols) => (r === SPACE_ROW ? cols - 1 : cols);
+const fullW = g => Math.max(...g.map(r => r.length));
+const newRow = (g, r) => Array(r === SPACE_ROW ? fullW(g) - 1 : fullW(g)).fill(null);
 const gridKey = () => 'jg-grid-' + A.code;
 function saveGrid() { try { sessionStorage.setItem(gridKey(), JSON.stringify(A.grid)); } catch (e) { /* ignore */ } }
 function loadGrid() { try { return JSON.parse(sessionStorage.getItem(gridKey())); } catch (e) { return null; } }
@@ -1289,21 +1325,21 @@ const cloneGrid = g => (g || []).map(r => r.slice());
 
 function putFirstEmpty(g, id, cols) {
   for (const row of g) { const c = row.indexOf(null); if (c >= 0) { row[c] = id; return; } }
-  const r = Array(cols).fill(null); r[0] = id; g.push(r);
+  const r = Array(g.length ? fullW(g) : cols).fill(null); r[0] = id; g.push(r);
 }
 
 // Make the grid hold exactly these tiles: tiles keep their slots, tiles that left leave a gap,
 // new tiles (just drawn, or back from the table) go into the first empty slot.
 function fitGrid(g, ids, cols) {
   const want = new Set(ids), seen = new Set(), homeless = [];
-  g = (g || []).map(row => {
-    const r = [], over = [];
+  g = (g || []).map((row, ri) => {
+    const r = [], over = [], w = rowW(ri, cols);
     row.forEach((x, c) => {
       const keep = x != null && want.has(x) && !seen.has(x);
       if (keep) seen.add(x);
-      if (c < cols) r.push(keep ? x : null); else if (keep) over.push(x);
+      if (c < w) r.push(keep ? x : null); else if (keep) over.push(x);
     });
-    while (r.length < cols) r.push(null);
+    while (r.length < w) r.push(null);
     // The rack got narrower: tiles past its end move into the nearest gaps at the end of their own row.
     for (const x of over.reverse()) {
       const k = r.lastIndexOf(null);
@@ -1312,7 +1348,7 @@ function fitGrid(g, ids, cols) {
     }
     return r;
   });
-  while (g.length < ROWS) g.push(Array(cols).fill(null));
+  while (g.length < ROWS) g.push(Array(rowW(g.length, cols)).fill(null));
   for (const id of ids) if (!seen.has(id) && !homeless.includes(id)) homeless.push(id);
   for (const id of homeless) putFirstEmpty(g, id, cols);
   while (g.length > ROWS && g[g.length - 1].every(x => x == null)) g.pop();
@@ -1323,6 +1359,7 @@ function fitGrid(g, ids, cols) {
 // (or, with nothing free on that side, the tiles before it slide left).
 function insertAt(g, id, r, c, leftFirst) {
   const row = g[r], n = row.length;
+  c = Math.min(c, n - 1);   // (the Space tile's corner is not a slot)
   if (row[c] == null) { row[c] = id; return c; }
   const right = () => { const k = row.indexOf(null, c); if (k < 0) return false; for (let i = k; i > c; i--) row[i] = row[i - 1]; row[c] = id; return true; };
   const left = () => { const k = row.lastIndexOf(null, c); if (k < 0) return false; for (let i = k; i < c; i++) row[i] = row[i + 1]; row[c] = id; return true; };
@@ -1338,14 +1375,15 @@ function insertAt(g, id, r, c, leftFirst) {
 // The tiles there are pushed the way the dragged tile was moving: dragged leftwards, they slide left (when
 // there is room on that side); otherwise they slide right.
 function dropInto(g, ids, r, c, after, push) {
-  const cols = g[0].length;
+  const w = rr => (g[rr] ? g[rr].length : fullW(g));
   let leftFirst = push < 0;
-  if (after && g[r][c] != null) {
-    if (c + 1 < cols) c++;
+  c = Math.min(c, w(r) - 1);
+  if (after && g[r] && g[r][c] != null) {
+    if (c + 1 < w(r)) c++;
     else leftFirst = true;   // after the last tile in a full row: the row slides left instead
   }
   if (leftFirst) {
-    while (r >= g.length) g.push(Array(cols).fill(null));
+    while (r >= g.length) g.push(newRow(g, g.length));
     // Each tile goes into the same slot and nudges the ones before it left, so a group keeps its order.
     if (g[r].slice(0, c + 1).filter(x => x == null).length >= ids.length) {
       for (const id of ids) insertAt(g, id, r, c, true);
@@ -1356,9 +1394,9 @@ function dropInto(g, ids, r, c, after, push) {
     c = Math.max(0, c - (ids.length - 1));
   }
   for (const id of ids) {
-    while (r >= g.length) g.push(Array(cols).fill(null));
+    while (r >= g.length) g.push(newRow(g, g.length));
     insertAt(g, id, r, c, leftFirst);
-    if (++c >= cols) { c = 0; r++; leftFirst = false; }
+    if (++c >= w(r)) { c = 0; r++; leftFirst = false; }
   }
   return g;
 }
@@ -1378,12 +1416,12 @@ function measureCols() {
   probe.remove();
   const w = g.clientWidth;
   if (!w) return A.cols || MIN_COLS;
-  // one column more than the slots: the last one, on the right, is where the Space tile stands
-  const fitTw = n => Math.floor((w + GAP) / (n + 1) - GAP);
-  let cols = Math.floor((w + GAP) / (tw + GAP)) - 1;
+  // the last column on the right has slots in every row but the bottom one, where the Space tile stands
+  const fitTw = n => Math.floor((w + GAP) / n - GAP);
+  let cols = Math.floor((w + GAP) / (tw + GAP));
   if (heldCols > cols && fitTw(heldCols) >= tw * HOLD) cols = heldCols;
-  else if (cols < MIN_COLS) cols = MIN_COLS;
-  if ((cols + 1) * (tw + GAP) - GAP > w) $('#rack').style.setProperty('--tw', Math.max(30, fitTw(cols)) + 'px');
+  else if (cols < MIN_COLS + 1) cols = MIN_COLS + 1;
+  if (cols * (tw + GAP) - GAP > w) $('#rack').style.setProperty('--tw', Math.max(30, fitTw(cols)) + 'px');
   heldCols = cols;
   return cols;
 }
@@ -1395,6 +1433,7 @@ function renderRack() {
   rack.classList.toggle('picking', A.sel.size > 0);
   rack.classList.toggle('hidetiles', !!A.hideTiles);
   const g = rack.querySelector('.grooves');
+  renderSlotNums(rack, g, false);
   if (S && S.game !== 'tiles' && S.phase === 'play') { spaceTile().hidden = true; return; }
   if (!S || !m || !m.seat || S.phase === 'lobby') {
     g.style.gridTemplateColumns = '';
@@ -1422,7 +1461,8 @@ function renderRack() {
   g.innerHTML = view.map((row, r) => row.map((x, c) => {
     if (x == null || (d && !d.view && d.ids.includes(x))) return `<div class="cell" data-drop="rackslot:${r},${c}"></div>`;
     return tileHTML(x, d && d.view && d.ids.includes(x) ? 'landing' : '');
-  }).join('')).join('');
+  }).join('') + '<div class="cell corner"></div>'.repeat(Math.max(0, A.cols - row.length))).join('');
+  if (slotNumsOn()) renderSlotNums(rack, g, true);
   let badge = S.phase === 'play' ? openBadge(m.opened) : '';
   if (A.W && !m.opened) {
     // My first play: the badge fills up as the tiles I have put down add up towards 30.
@@ -1459,8 +1499,11 @@ function sortRack(by) {
     ? (a, b) => { const x = tile(a), y = tile(b); return x.j - y.j || x.n - y.n || x.c - y.c || a - b; }
     : (a, b) => { const x = tile(a), y = tile(b); return x.c - y.c || x.n - y.n || a - b; };
   ids.sort(cmp);
-  const cols = A.cols || 7;
+  const full = A.cols || 8;
   const groups = by === 'num' ? [ids] : [0, 1, 2, 3, 4].map(c => ids.filter(id => tile(id).c === c)).filter(a => a.length);
+  // Sorting lays the tiles out in the slots that every row has (the Space tile's column stays free), then each
+  // row is padded out to its own width.
+  const cols = full - 1;
   const blank = () => Array(cols).fill(null);
   let g = null;
   if (by === 'col') {
@@ -1496,12 +1539,14 @@ function sortRack(by) {
     for (let i = 0; i < Math.max(flat.length, ROWS * cols); i += cols) { const r = flat.slice(i, i + cols); while (r.length < cols) r.push(null); g.push(r); }
   }
   while (g.length < ROWS) g.push(blank());
-  // each row centred on the rack, gaps between colors kept
-  g = g.map(row => {
+  // each row centred on the whole rack, the Space tile's column included (an odd gap leaves the extra slot on
+  // the left), gaps between colors kept; in the bottom row the tiles stop short of the Space tile's corner
+  g = g.map((row, r) => {
+    const w = rowW(r, full), out = Array(w).fill(null);
     let a = row.findIndex(x => x != null), b = -1;
     row.forEach((x, i) => { if (x != null) b = i; });
-    if (a < 0) return row;
-    const out = blank(), at = Math.floor((cols - (b - a + 1)) / 2);
+    if (a < 0) return out;
+    const span = b - a + 1, at = Math.max(0, Math.min(Math.ceil((full - span) / 2), w - span));
     for (let i = a; i <= b; i++) out[at + i - a] = row[i];
     return out;
   });
@@ -1616,9 +1661,10 @@ function shapeOf(ids) {
 // move aside (right first, or left first when "left") but keep their order, and the block stays together.
 // Returns false when the row hasn't room for them all.
 function placeBlock(g, r, ids, s, left) {
-  const cols = g[0].length, n = ids.length;
-  while (r >= g.length) g.push(Array(cols).fill(null));
+  const n = ids.length;
+  while (r >= g.length) g.push(newRow(g, g.length));
   let row = g[r];
+  const cols = row.length;
   if (left) { row = row.slice().reverse(); s = cols - (s + n); ids = ids.slice().reverse(); }
   const others = row.map((x, i) => [x, i]).filter(a => a[0] != null);
   if (others.length + n > cols) return false;
@@ -1641,13 +1687,14 @@ function placeBlock(g, r, ids, s, left) {
 // Put a group onto the rack keeping its shape: the grabbed tile goes to slot (pr, pc) and every row of the
 // group goes into the matching rack row, pushing the tiles there aside (left when "left").
 function placeOnRack(g, ids, off, grab, pr, pc, left) {
-  const cols = g[0].length, byRow = new Map();
+  const byRow = new Map();
   for (const id of ids) { const [x, y] = off.get(id) || [0, 0]; if (!byRow.has(y)) byRow.set(y, []); byRow.get(y).push([x, id]); }
   const ys = [...byRow.keys()].sort((a, b) => a - b);
   const height = ys.length ? ys[ys.length - 1] + 1 : 1;
   const top = Math.max(0, Math.min(Math.max(g.length, ROWS) - height, pr - grab[1]));
   for (const y of ys) {
     const list = byRow.get(y).sort((a, b) => a[0] - b[0]), row = list.map(a => a[1]);
+    const cols = g[top + y] ? g[top + y].length : rowW(top + y, fullW(g));
     const start = Math.max(0, Math.min(cols - row.length, pc - grab[0] + list[0][0]));
     if (row.length < 2 || !placeBlock(g, top + y, row, start, left)) dropInto(g, row, top + y, left ? start + row.length - 1 : start, false, left ? -1 : 0);
   }
@@ -1705,7 +1752,7 @@ function slotAt(x, y) {
   const box = g.getBoundingClientRect();
   const fx = (x - box.left - k0.offsetLeft + GAP / 2) / pitchX;
   // rows split halfway across the groove between them (a tile is 12px shorter than its row)
-  const fy = (y - box.top - k0.offsetTop + 6) / pitchY;
+  const fy = (y - box.top - k0.offsetTop + (pitchY - k0.offsetHeight) / 2) / pitchY;
   const rows = Math.ceil(kids.length / cols);
   const r = Math.max(0, Math.min(rows - 1, Math.floor(fy)));
   const c = Math.max(0, Math.min(cols - 1, Math.floor(fx)));
@@ -1922,10 +1969,11 @@ function spaceTile() {
 function placeSpaceTile() {
   const el = spaceTile(), g = $('#rack .grooves'), kids = g.children, cols = A.cols;
   if (!kids.length || !cols) { el.hidden = true; return; }
-  const rows = Math.ceil(kids.length / cols), last = kids[(rows - 1) * cols + cols - 1] || kids[kids.length - 1];
-  const rr = $('#rack').getBoundingClientRect(), q = last.getBoundingClientRect();
+  // it stands in the corner slot at the end of the bottom row (the one cell there that isn't a slot)
+  const spot = g.querySelector('.cell.corner') || kids[kids.length - 1];
+  const rr = $('#rack').getBoundingClientRect(), q = spot.getBoundingClientRect();
   el.hidden = false;
-  el.style.left = (q.right + GAP - rr.left) + 'px';
+  el.style.left = (q.left - rr.left) + 'px';
   el.style.top = (q.top - rr.top) + 'px';
 }
 let spaceDrag = null;
@@ -2102,8 +2150,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (act.startsWith('rps')) { rpsAct(act, b); return; }
-  if (act === 'whisper') { openWhisper(b.dataset.pid); return; }
-  if (act === 'wclose') { closeWhisper(); return; }
+  if (act === 'whisper') { openWhisper(b.dataset.pid); return; }  if (act === 'wclose') { closeWhisper(); return; }
   if (act === 'wnoteclose') { $('#wNote').hidden = true; return; }
   if (act === 'joinlobby') { $('#code').value = b.dataset.code; if (STAT_PROFILES.includes($('#prof').value)) $('#joinForm').requestSubmit(); else { $('#prof').focus(); $('#joinErr').textContent = 'Choose your name, then join.'; } return; }
   if (act === 'lifeclose') { showLife(false); return; }
@@ -2120,6 +2167,7 @@ document.addEventListener('click', e => {
   else if (act === 'space') addSpace();
   else if (act === 'peek') peekGabe();
   else if (act === 'hidetiles') { A.hideTiles = !A.hideTiles; renderMe(); }
+  else if (act === 'slotnums') { A.slotNums = !A.slotNums; try { localStorage.setItem('jg-slotnums', A.slotNums ? '1' : ''); } catch (e) { /* private */ } renderMe(); }
   else if (act === 'fit') { A.fit = !A.fit; try { localStorage.setItem('jg-fit', A.fit ? '1' : ''); } catch (e) { /* private */ } renderAll(); }
   else if (act === 'sortnum') sortRack('num');
   else if (act === 'sortcol') sortRack('col');
@@ -2298,6 +2346,7 @@ function leaveTable(msg) {
   if (!A.net) return;
   A.net.stop(); A.net = null;
   A.video.stopAll();
+  juke.stop();
   A.camOn = false; A.micOn = true;
   notice.set(null); showLobbies();
   A.rps = null; showRps(false); seatMenu(null); closeWhisper(); A.wlog.clear(); if ($('#wNote')) $('#wNote').hidden = true;
@@ -2641,10 +2690,20 @@ $('#dmSize').addEventListener('input', e => { A.dz = +e.target.value; store.set(
 // the size of the Dominoes table (the trains and the octagon)
 A.dtz = Math.min(2, Math.max(0.6, +store.get('dtz', 1) || 1));
 $('#dmTable').addEventListener('input', e => { A.dtz = +e.target.value; store.set('dtz', A.dtz); renderCenter(); });
+const juke = new Jukebox({ send, toast });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && juke.open) juke.show(false); });
 const stats = initStats({ A, pid, esc, ic, send });
 stats.unlock(true);   // statistics are open to everyone, from Settings
 const help = initHelp({ A, pid, send, toast, esc, ic, hooks: {
-  onRole: role => { A.role = role; if (role !== 'nina') A.hideTiles = false; if (A.S) renderMe(); },
+  onRole: role => {
+    const was = A.role;
+    A.role = role;
+    if (role !== 'nina') A.hideTiles = false;
+    if (was === 'josh' && role !== 'josh') send({ t: 'lmark', on: false });   // signed out: the L comes down
+    A.lAsk = 0; syncL();
+    $('#blogBtn').hidden = role !== 'gabe';
+    if (A.S) renderMe();
+  },
   // Big Z turned my microphone off or on
   setMic: (on, by) => {
     if (!A.camOn || !A.video || A.micOn === on) return;
@@ -2658,6 +2717,7 @@ const help = initHelp({ A, pid, send, toast, esc, ic, hooks: {
   showPeek,
 } });
 $('#statsBtn').addEventListener('click', () => stats.open());
+$('#blogBtn').addEventListener('click', () => { showSettings(false); if (!showBlog()) toast('Your browser blocked the new tab. Allow pop-ups for this site, then try again.', 6000); });
 // the lobby's custom color, and the host's "show on the start screen" switch
 document.addEventListener('change', e => {
   const t = e.target;

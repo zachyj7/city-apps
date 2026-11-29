@@ -15,8 +15,11 @@ const KEYS = {
   helper: 'ed5ea437a688e4ea739c93fd156211d6e1b537c4ca62320fa177fa8faeb98969',   // bigz
   audrey: '29303579c0590945af16498dfeac97aba6a8b80efbf769ef44266679b4ff1083',   // a quick peek at Gabe's tiles
   nina: '373df60bd0af11848da28e28ad17e3b403340f46d897bf4b8139e0b55772e099',     // a switch that hides her own tiles
+  matt: '5031be3cadc5b1d8042af8720094eb980790dc8298353a7445e9946ae77b9363',     // a switch that numbers the rack's slots
+  gabe: 'a832fe0353608fd749080fb83fed845746ea8145eca628cd82f277138557979d',     // the "how it was built" blog, from Settings
+  josh: '4cfe319f97040fd1e8841e29e93d07a829cb28a3e9fd2222073c154fc7976142',     // a big L over someone's forehead
 };
-const ROLE_NAMES = { helper: 'Big Z', audrey: 'Audrey', nina: 'Nina' };
+const ROLE_NAMES = { helper: 'Big Z', audrey: 'Audrey', nina: 'Nina', matt: 'Matt', gabe: 'Gabe', josh: 'Josh' };
 const SIGNIN_KEY = 'jg-signin';   // the sign-in, kept for this tab so a reload doesn't sign you out
 const CHUNK = 12000;        // one message stays well under what a data channel will carry
 const FRAME_MS = 600;       // at most this often
@@ -26,7 +29,7 @@ const DROP_MS = 20000;      // and is forgotten after this long without it
 // closing the table. (During a game, the middle of the screen is blocked too: see allowed().)
 const BLOCKED = '#rack, #hand, #board, #pickBoard, #controls, .tile, .pc, .cc, .dm, #rpsBox, #wBox, #wNote, #seatMenu, .seat, #helpBanner, #viewer, #closeAllBtn, #endBtn, #leaveBtn, [data-act=leave], #helpBox';
 
-// Which login this is ('helper', 'audrey', 'nina'), or null. (The referee uses it too, for the coach switch.)
+// Which login this is ('helper', 'audrey', 'nina', 'matt', 'gabe', 'josh'), or null. (The referee uses it too, for the coach switch.)
 export async function check(u, p) {
   try {
     const enc = new TextEncoder();
@@ -644,6 +647,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     leave() { closeViewer(true); watchers.clear(); sync(); stopShare(); renderShare(); },
     render: renderBox,
     role: () => (cred ? cred.role : null),
+    cred: () => (cred ? { u: cred.u, p: cred.p } : null),   // for messages the referee checks the sign-in on
     peek,
   };
 }

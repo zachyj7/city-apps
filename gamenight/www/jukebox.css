@@ -1,0 +1,53 @@
+/* The jukebox panel (js/jukebox.js). While closed it is moved off screen rather than hidden, so the YouTube or
+   Spotify player inside it keeps playing. */
+.jukebox { max-height: calc(100vh - 80px); overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.jukebox.jclosed { position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none; }
+.jukebox .pophead { margin-bottom: 0; }
+
+/* the header button: little bars dance while music plays */
+#jukeBtn .jbars { display: none; align-items: flex-end; gap: 2px; height: 14px; margin-left: 2px; }
+#jukeBtn.playing .jbars { display: inline-flex; }
+#jukeBtn .jbars i { width: 3px; background: currentColor; border-radius: 1px; animation: jbar .9s ease-in-out infinite; }
+#jukeBtn .jbars i:nth-child(2) { animation-delay: -.3s; }
+#jukeBtn .jbars i:nth-child(3) { animation-delay: -.6s; }
+@keyframes jbar { 0%, 100% { height: 4px; } 50% { height: 14px; } }
+@media (prefers-reduced-motion: reduce) { #jukeBtn .jbars i { animation: none; height: 10px; } }
+
+.jidle { display: flex; gap: 10px; align-items: flex-start; color: var(--muted); margin: 4px 0 0; line-height: 1.4; }
+.jidle .ic { flex: none; width: 1.6em; height: 1.6em; }
+
+.jnow { display: flex; align-items: center; gap: 10px; }
+.jnow .jsong b { font-size: 1.08em; }
+.jtime { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9em; }
+.jsrc { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 13px; }
+.jsrc.yt { background: #e62117; }
+.jsrc.sp { background: #1db954; font-size: 16px; }
+.jsong { display: flex; flex-direction: column; min-width: 0; }
+.jsong b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jsong small { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+.jdot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+
+.jctl { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.jctl .btn { min-height: 40px; padding: .3em .9em; }
+.jvol { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.jvol input { width: 110px; }
+.jvol input[disabled] { opacity: .4; }
+.jtap { width: 100%; margin-top: 10px; justify-content: center; }
+
+.jplayer { width: 100%; border-radius: 12px; overflow: hidden; background: #000; }
+.jplayer.yt { aspect-ratio: 16 / 9; }
+.jplayer.sp { height: 152px; background: transparent; }
+.jplayer iframe { display: block; width: 100%; height: 100%; border: 0; }
+
+.jonrow { padding: 6px 0; }
+.jform { display: flex; gap: 8px; }
+.jform input { flex: 1; min-width: 0; font: inherit; padding: .55em .8em; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.95); color: #111; }
+.jform .btn { flex: none; }
+.jmsg { margin: -2px 0 0; min-height: 1.2em; font-size: .9em; color: var(--muted); }
+.jmsg.bad { color: #ffb4a8; }
+
+.jqhead { font-family: var(--display); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.jqlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.jqlist li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,.06); }
+.jqbtns { margin-left: auto; display: flex; flex: none; }
+.jqempty { margin: 0; color: var(--muted); font-size: .9em; }

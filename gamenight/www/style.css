@@ -308,6 +308,14 @@ main:not(.mat) #center { min-height: 100%; display: grid; align-items: center; }
 .face { flex: 1 1 auto; min-height: 36px; position: relative; border-radius: 11px; overflow: hidden; background: #0b1510; container-type: size; }
 .face video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 .face video.mirror { transform: scaleX(-1); }
+/* Josh's L, over his forehead (placed by js/lmark.js) */
+.face .lmark {
+  position: absolute; z-index: 2; pointer-events: none; line-height: .85;
+  font-family: var(--display); font-weight: 700; color: #ff3b30;
+  -webkit-text-stroke: max(1.5px, .05em) #fff; paint-order: stroke fill;
+  text-shadow: 0 .04em .12em rgba(0,0,0,.55);
+  transition: left .1s linear, top .1s linear, font-size .2s;
+}
 /* no camera: their initial (or a robot) on a disc in their rack color */
 .avatar {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5cqh;
@@ -547,6 +555,16 @@ body.moving #controls { display: none; }
   background-origin: content-box; background-clip: content-box;
 }
 .rack .grooves .tile { margin-bottom: 12px; }
+/* Matt's slot numbers: the rows spread apart to leave a strip under each groove, and the numbers are cut
+   into it (dark, with a light edge below and a shadow above, like the lip of the groove) */
+.rack.numbered .grooves { --row: calc(var(--th) + 30px); }
+.rack .slotnums { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.rack .slotnums span {
+  position: absolute; text-align: center; line-height: 1;
+  font-family: var(--display); font-weight: 800; font-size: max(12px, calc(var(--tw) * .3)); font-variant-numeric: tabular-nums;
+  color: var(--rk-deep); opacity: .85;
+  text-shadow: 0 1px 0 rgba(255,255,255,.55), 0 -1px 0 rgba(0,0,0,.35);
+}
 .rack .grooves .tile.sel { transform: translateY(-6px); }
 .rack .cell { width: var(--tw); height: var(--th); border-radius: calc(var(--tw) * .16); }
 /* empty slots are invisible, but still there: tap one (while holding tiles) to put them there */

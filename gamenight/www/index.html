@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="games.css">
 <link rel="stylesheet" href="boards.css">
 <link rel="stylesheet" href="cardtable.css">
-</head>
+<link rel="stylesheet" href="jukebox.css"></head>
 <body>
 
 <!-- Icons, drawn once and reused everywhere with <use href="#i-name">. -->
@@ -51,6 +51,12 @@
     <symbol id="i-space" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M10.5 9.5L8 12l2.5 2.5M13.5 9.5L16 12l-2.5 2.5"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+    <symbol id="i-blog" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></symbol>
+    <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 3 7 21M17 3l-2 18M4 8.5h17M3 15.5h17"/></symbol>
     <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7c2 0 3.7.7 5.1 1.6M22 12s-3.6 7-10 7c-2 0-3.7-.7-5.1-1.6M3 3l18 18"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M3 8V3h5M21 8V3h-5M3 16v5h5M21 16v5h-5M8 8l3 3M16 8l-3 3M8 16l3-3M16 16l-3-3"/></symbol>
     <symbol id="i-skip" viewBox="0 0 24 24"><path d="M5 5l9 7-9 7zM18 5v14"/></symbol>
@@ -92,6 +98,7 @@
     <span id="status" class="status"><i></i><span></span></span>
     <span class="spacer"></span>
     <div class="hright">
+      <button id="jukeBtn" class="btn hbtn" aria-label="Jukebox" aria-expanded="false" title="Jukebox"><svg class="ic"><use href="#i-music"/></svg><span class="hlabel">Music</span><span class="jbars" aria-hidden="true"><i></i><i></i><i></i></span></button>
       <button id="camBtn" class="btn hbtn"></button>
       <button id="micBtn" class="btn hbtn" hidden></button>
       <button id="setBtn" class="btn hbtn" aria-label="Settings" aria-expanded="false"><svg class="ic"><use href="#i-settings"/></svg><span class="hlabel">Settings</span></button>
@@ -100,6 +107,7 @@
   <div id="settings" class="card popover" hidden>
     <div class="pophead"><b>Settings</b><button class="iconbtn" id="setClose" aria-label="Close settings"><svg class="ic"><use href="#i-close"/></svg></button></div>
     <button type="button" class="setrow setlink" id="lifeBtn"><span class="setlabel"><svg class="ic"><use href="#i-trophy"/></svg>Lifetime stats</span><svg class="ic"><use href="#i-arrow"/></svg></button>
+    <button type="button" class="setrow setlink" id="blogBtn" hidden><span class="setlabel"><svg class="ic"><use href="#i-blog"/></svg>Blog: how Game Night was built</span><svg class="ic"><use href="#i-link"/></svg></button>
     <button type="button" class="setrow setlink" id="statsBtn"><span class="setlabel"><svg class="ic"><use href="#i-trophy"/></svg>Statistics and coach</span><svg class="ic"><use href="#i-arrow"/></svg></button>
     <div class="setrow">
       <span class="setlabel"><svg class="ic"><use href="#i-text"/></svg>Text size</span>
@@ -128,6 +136,19 @@
       <button class="btn" id="leaveBtn"><svg class="ic"><use href="#i-logout"/></svg><span>Leave</span></button>
       <button class="btn muted" id="closeAllBtn"><svg class="ic"><use href="#i-close"/></svg><span>Close for everyone</span></button>
     </div>
+  </div>
+  <!-- the jukebox stays in the page while closed (moved off screen), so the music keeps playing -->
+  <div id="jukeBox" class="card popover jukebox jclosed" role="dialog" aria-label="Jukebox" aria-hidden="true">
+    <div class="pophead"><b>Jukebox</b><button class="iconbtn" id="jukeClose" aria-label="Close the jukebox"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div id="jukeNow"></div>
+    <div id="jukePlayer" class="jplayer" hidden></div>
+    <label class="setrow jonrow"><span class="setlabel"><svg class="ic"><use href="#i-micoff"/></svg>Mute the music on this device</span><input type="checkbox" class="switch" id="jukeMute"></label>
+    <form id="jukeForm" class="jform" autocomplete="off">
+      <input id="jukeUrl" type="text" inputmode="url" placeholder="Paste a YouTube or Spotify link" aria-label="YouTube or Spotify link">
+      <button class="btn go" type="submit"><svg class="ic"><use href="#i-plus"/></svg><span>Add</span></button>
+    </form>
+    <p id="jukeMsg" class="jmsg" role="status"></p>
+    <div id="jukeQ"></div>
   </div>
   <div id="wBox" class="card popover wbox" hidden role="dialog" aria-label="Whisper"></div>
   <div id="rpsBox" class="card popover rpsbox" hidden role="dialog" aria-label="Rock paper scissors"></div>

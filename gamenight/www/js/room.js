@@ -38,7 +38,7 @@ export class Room {
     this.ping = setInterval(() => this.each(c => c.send({ t: 'ping' })), 3000);
   }
 
-  close() { clearInterval(this.ping); clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; this.closed = true; }
+  close() { clearInterval(this.ping); clearTimeout(this.jT); clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; this.closed = true; }
   each(f) { for (const c of this.conns) f(c); }
   player(pid) { return this.s.players.find(p => p.pid === pid); }
   seated() { return this.s.players.filter(p => p.seat); }
@@ -81,6 +81,64 @@ export class Room {
     const m = { t: 'state', s: this.s };
     this.each(c => c.send(m));
     this.schedule();
+    this.jukeTimer();
+  }
+
+  // ---- the jukebox ----
+  // s.juke: { q: songs waiting, now: the song playing (with when it started, on this referee's clock, when it
+  // was paused, and how long it is), n: a counter for song ids }. Each person's browser plays the song itself,
+  // in step with "at"; the referee only keeps the queue and moves on when a song is over.
+  jukeMsg(p, m) {
+    const J = this.s.juke;
+    if (m.t === 'jukeadd') {
+      const it = cleanTrack(m);
+      if (!it || J.q.length >= 100) return;
+      J.n = (J.n || 0) + 1;
+      const item = { id: 'j' + J.n, ...it, by: p.name, rc: p.rc };
+      if (J.now) J.q.push(item); else this.jukePlay(item);
+      return this.push();
+    }
+    const id = String(m.id || '');
+    if (m.t === 'jukerm') { const n = J.q.length; J.q = J.q.filter(x => x.id !== id); if (J.q.length !== n) this.push(); return; }
+    if (m.t === 'jukeup') {   // play this one next
+      const i = J.q.findIndex(x => x.id === id);
+      if (i > 0) { J.q.unshift(J.q.splice(i, 1)[0]); this.push(); }
+      return;
+    }
+    const now = J.now;
+    if (!now || now.id !== id) return;   // about a song that is already over
+    if (m.t === 'jukeskip') { this.jukeNext(); return this.push(); }
+    // How long the song is, as someone's player sees it. Spotify plays only a 30-second preview to people not
+    // signed in to Spotify, so the longest wins: the song isn't over until the people hearing all of it are done.
+    if (m.t === 'jukedur') {
+      const d = Number(m.dur);
+      if (isFinite(d) && d > 0 && d < 6 * 3600e3 && d > (now.dur || 0) + 1000) { now.dur = Math.round(d); this.push(); }
+      return;
+    }
+    if (m.t === 'jukeend') {
+      if (!now.dur || jukeElapsed(now) >= now.dur - 4000) { this.jukeNext(); this.push(); }
+      return;
+    }
+    if (m.t === 'jukepause') {
+      if (m.on && !now.paused) now.paused = Date.now();
+      else if (!m.on && now.paused) { now.at += Date.now() - now.paused; now.paused = null; }
+      return this.push();
+    }
+  }
+  jukePlay(item) { this.s.juke.now = item ? { ...item, at: Date.now(), paused: null, dur: 0 } : null; }
+  jukeNext() { this.jukePlay(this.s.juke.q.shift() || null); }
+  // In case nobody's player says the song is over (nobody listening, say), move on a little after it should end.
+  jukeTimer() {
+    clearTimeout(this.jT); this.jT = null;
+    const now = this.s.juke && this.s.juke.now;
+    if (this.closed || !now || !now.dur || now.paused) return;
+    const id = now.id;
+    this.jT = setTimeout(() => {
+      this.jT = null;
+      const n = this.s.juke.now;
+      if (this.closed || !n || n.id !== id || n.paused) return;
+      this.jukeNext(); this.push();
+    }, Math.max(0, now.dur - jukeElapsed(now) + 5000));
   }
 
   // ---- computer players ----
@@ -245,6 +303,21 @@ export class Room {
       this.each(k => { if (k.pid === to.pid || k.pid === p.pid) k.send(out); });
       return;
     }
+    // Josh's L: whoever is signed in as Josh wears a big L over their own forehead, for everyone to see, until
+    // they sign out. Putting it on needs the sign-in (checked here); taking your own off doesn't.
+    if (m.t === 'lmark') {
+      s.ls = s.ls || {};
+      if (!m.on) { if (s.ls[p.pid]) { delete s.ls[p.pid]; this.push(); } return; }
+      if (s.ls[p.pid]) return;
+      check(m.u, m.p).then(role => {
+        if (role !== 'josh' || this.closed || this.s !== s) return;
+        s.ls[p.pid] = 1;
+        this.push();
+      });
+      return;
+    }
+    // The jukebox: anyone in the lobby can add songs, skip, take songs off the queue, or pause for everyone.
+    if (typeof m.t === 'string' && m.t.startsWith('juke')) return this.jukeMsg(p, m);
     if (m.t === 'listed') { if (!isHost) return; s.unlisted = !m.on; return this.push(); }
     if (m.t === 'host') {
       const to = this.player(m.pid);
@@ -698,6 +771,16 @@ function cleanPos(o) {
   return out;
 }
 
+// A song for the jukebox: a YouTube video id or a Spotify track/episode, with its title.
+function cleanTrack(m) {
+  const ref = String(m.ref || '');
+  const ok = m.src === 'yt' ? /^[A-Za-z0-9_-]{11}$/.test(ref) : m.src === 'sp' ? /^(track|episode):[A-Za-z0-9]{22}$/.test(ref) : false;
+  if (!ok) return null;
+  const title = String(m.title || '').replace(/\s+/g, ' ').trim().slice(0, 140) || (m.src === 'yt' ? 'YouTube video' : 'Spotify song');
+  return { src: m.src, ref, title };
+}
+const jukeElapsed = now => (now.paused || Date.now()) - now.at;
+
 // Bring a game saved by an older version up to date (tile positions on the table, wins instead of scores).
 function fixState(s) {
   // from before there were several games: a game in progress is Number Tiles
@@ -709,6 +792,7 @@ function fixState(s) {
   if (s.pick && (s.phase !== 'play' || s.game !== 'tiles')) s.pick = null;
   if (Array.isArray(s.result)) { const w = s.result.find(x => x.win); s.result = w ? { pid: w.pid, name: w.name } : { pid: null, name: '' }; }
   delete s.cells;
+  if (!s.juke || typeof s.juke !== 'object' || !Array.isArray(s.juke.q)) s.juke = { q: [], now: null, n: 0 };
   for (const p of s.players) {
     if (!p.w || typeof p.w !== 'object') p.w = {};
     if (typeof p.wins === 'number') { p.w.tiles = (p.w.tiles || 0) + p.wins; delete p.wins; }

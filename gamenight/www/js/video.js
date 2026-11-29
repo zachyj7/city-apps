@@ -1,8 +1,13 @@
 // Faces around the table. Every pair of players keeps one two-way video call (a mesh: fine for 8 people
 // at small sizes). Calls start with a blank picture and silent sound; turning the camera on swaps the real
 // tracks into every call, so nobody has to redial.
+//
+// Kept as close to live as the network allows (see tune): 30 frames a second, the smallest playback buffer the
+// browser will keep, smooth motion before sharpness when the connection is weak, and the calls' packets marked
+// as urgent.
+const FPS = 30;
 const CAM = {
-  video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15 } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
+  video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: FPS } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
 
@@ -61,7 +66,8 @@ export class Video {
     const id = call.peer;
     this.calls.set(id, call);
     const timer = setTimeout(() => { if (!this.streams.has(id) && this.calls.get(id) === call) this.drop(id, call); }, 20000);
-    call.on('stream', s => { clearTimeout(timer); if (this.calls.get(id) === call) { this.streams.set(id, s); this.onChange(); } });
+    call.on('stream', s => { clearTimeout(timer); if (this.calls.get(id) === call) { this.streams.set(id, s); this.tune(call); this.onChange(); } });
+    if (call.peerConnection) call.peerConnection.addEventListener('connectionstatechange', () => { if (call.peerConnection.connectionState === 'connected') this.tune(call); });
     call.on('close', () => this.drop(id, call));
     call.on('error', () => this.drop(id, call));
   }
@@ -82,6 +88,44 @@ export class Video {
     for (const id of want) {
       if (this.calls.has(id) || id === this.peer.id || !(this.peer.id < id)) continue;
       try { this.watchCall(this.peer.call(id, this.outStream())); } catch (e) { /* try again next time */ }
+    }
+    for (const c of this.calls.values()) this.tune(c);   // (the share of upload for each call changes with how many there are)
+  }
+
+  // Make a call as close to live as it can be. Each setting is a request the browser may ignore (Safari ignores
+  // some), and each is only sent when it isn't already in place, so this is cheap to repeat.
+  tune(call) {
+    const pc = call && call.peerConnection;
+    if (!pc || pc.connectionState === 'closed') return;
+    // Incoming: the browser holds pictures and sound in a buffer to smooth out a bumpy connection. Ask for the
+    // smallest one it will keep (it still grows by itself if the connection really is bumpy).
+    for (const r of pc.getReceivers()) {
+      try {
+        if ('jitterBufferTarget' in r) { if (r.jitterBufferTarget !== 0) r.jitterBufferTarget = 0; }
+        else if ('playoutDelayHint' in r && r.playoutDelayHint !== 0) r.playoutDelayHint = 0;   // older Chrome
+      } catch (e) { /* not supported here */ }
+    }
+    // Outgoing: up to 30 frames a second; on a weak connection keep the motion smooth and let the picture get a
+    // little softer (rather than freezing); share the upload between the calls; mark the packets as urgent.
+    const bitrate = Math.round(Math.min(900e3, Math.max(250e3, 3e6 / Math.max(1, this.calls.size))));
+    for (const s of pc.getSenders()) {
+      const kind = s.track && s.track.kind;
+      if (!kind || !s.getParameters) continue;
+      const p = s.getParameters(), e = p.encodings && p.encodings[0];
+      if (!e) continue;   // not set up yet: done on the next pass
+      let change = false;
+      const set = (o, k, v) => { if (o[k] !== v) { o[k] = v; change = true; } };
+      set(e, 'priority', 'high'); set(e, 'networkPriority', 'high');
+      if (kind === 'video') { set(e, 'maxFramerate', FPS); set(e, 'maxBitrate', bitrate); set(p, 'degradationPreference', 'maintain-framerate'); }
+      if (!change) continue;
+      s.setParameters(p).catch(() => {
+        // a browser that refuses part of it: try again with just the frame rate and the upload share
+        if (kind !== 'video') return;
+        const q = s.getParameters(), f = q.encodings && q.encodings[0];
+        if (!f) return;
+        f.maxFramerate = FPS; f.maxBitrate = bitrate;
+        s.setParameters(q).catch(() => {});
+      });
     }
   }
 
@@ -121,6 +165,8 @@ export class Video {
         CAM, { video: true, audio: CAM.audio }, { video: true, audio: true },
         { video: CAM.video }, { video: true }]);   // simpler asks if a camera won't take ours; last, a camera without a microphone
     }
+    // faces move: tell the encoder smooth motion matters more than fine detail
+    for (const t of this.cam.getVideoTracks()) try { t.contentHint = 'motion'; } catch (e) { /* not supported */ }
     this.redial();
     return this.cam;
   }
@@ -193,6 +239,6 @@ function fakeCamera() {
     g.fillStyle = '#222';
     g.beginPath(); g.arc(135 + Math.sin(t / 8) * 30, 105, 9, 0, 7); g.arc(185 + Math.sin(t / 8) * 30, 105, 9, 0, 7); g.fill();
     g.fillRect(140 + Math.sin(t / 8) * 30, 150, 40, 8);
-  }, 66);
-  return cv.captureStream(15);
+  }, 1000 / FPS);
+  return cv.captureStream(FPS);
 }

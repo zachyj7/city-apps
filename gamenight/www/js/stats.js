@@ -165,6 +165,9 @@ export function initStats({ A, pid, esc, ic, send }) {
     const have = new Set(rack), seen = new Set();
     let g = (grid || []).map(r => r.map(x => (x != null && have.has(x) && !seen.has(x) && seen.add(x) ? x : null)));
     if (!g.length) g = [Array(Math.max(7, rack.length)).fill(null)];
+    // the row the Space tile stands at the end of is one slot shorter: square it up
+    const full = Math.max(...g.map(r => r.length));
+    for (const r of g) while (r.length < full) r.push(null);
     for (const id of rack) if (!seen.has(id)) {   // anything missing goes into the first gap
       let done = false;
       for (const r of g) { const c = r.indexOf(null); if (c >= 0) { r[c] = id; done = true; break; } }
