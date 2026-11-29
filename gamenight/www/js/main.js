@@ -5,7 +5,7 @@ import { Video } from './video.js';
 import { initHelp } from './help.js';
 import { initStats } from './stats.js';
 import { Jukebox } from './jukebox.js';
-import { LMarks } from './lmark.js';
+import { LMarks, Crowns } from './lmark.js';
 import { showBlog } from './blog.js';
 import { tile, analyze, openingPoints, checkTurn, groupsOf, tidyPos, autoSplit, COLOR_NAMES, OPEN_POINTS, BOARD_W, BIG_TILE } from './rules.js';
 import { GAMES, GAME_IDS, COLORS, cfgFor, winsOf, BOARD_GAMES, PROFILES, GUEST, STAT_PROFILES, isHex } from './games.js';
@@ -516,7 +516,7 @@ function tileHTML(id, extra = '', style = '', inner = '') {
 }
 
 // The rack and buttons go first: the table then sizes itself to the room that is left.
-function renderAll() { renderStatus(); renderSeats(); lmarks.update(A.S); renderMe(); renderCenter(); }
+function renderAll() { renderStatus(); renderSeats(); lmarks.update(A.S); crowns.update(A.S); renderMe(); renderCenter(); }
 
 function renderStatus() {
   const labels = { host: 'Connected', client: 'Connected', joining: 'Joining…', reconnecting: 'Reconnecting…', connecting: 'Connecting…', offline: 'No connection, retrying…' };
@@ -583,6 +583,7 @@ function renderVolumes(force) {
 const seatEls = new Map();
 const videoEls = new Map();
 const lmarks = new LMarks(id => seatEls.get(id));   // Josh's L, kept on his forehead (js/lmark.js)
+const crowns = new Crowns(id => seatEls.get(id), () => A.S);   // a winner's crown, on their head for 2 minutes
 // Signed in as Josh: ask the referee to put the L up (it stays until he signs out). Asked again if it is missing,
 // say after joining a lobby, but not more than every few seconds (the referee checks the sign-in each time).
 function syncL() {

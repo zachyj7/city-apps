@@ -23,6 +23,8 @@ const rpsBeats = (x, y) => (x === 'r' && y === 's') || (x === 'p' && y === 'r') 
 
 const MAX_SEATS = 8;
 
+const CROWN_MS = 2 * 60e3;   // how long a winner wears the crown
+
 export function emptyState() {
   // game: which game the host picked (null until they pick one); cfg: the host's settings for each game.
   return { v: 0, phase: 'lobby', game: null, cfg: {}, host: null, players: [], pool: [], table: [], pos: {}, turn: null, turnNo: 0, work: null, passes: 0, sets: 1, log: [], result: null, round: 0 };
@@ -34,11 +36,12 @@ export class Room {
     for (const p of this.s.players) p.on = !!p.cpu;        // people have to say hello again; computers are always here
     this.cpuT = null;
     fixState(this.s);
+    this.crownSweep();
     this.conns = new Set();
     this.ping = setInterval(() => this.each(c => c.send({ t: 'ping' })), 3000);
   }
 
-  close() { clearInterval(this.ping); clearTimeout(this.jT); clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; this.closed = true; }
+  close() { clearInterval(this.ping); clearTimeout(this.jT); clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; clearTimeout(this.crT); this.crT = null; this.closed = true; }
   each(f) { for (const c of this.conns) f(c); }
   player(pid) { return this.s.players.find(p => p.pid === pid); }
   seated() { return this.s.players.filter(p => p.seat); }
@@ -56,6 +59,22 @@ export class Room {
     for (const p of this.s.players) p.on = !!p.cpu || online.has(p.pid);
     for (const p of here) if (!this.player(p.pid)) this.s.players.push({ ...p, seat: false, rack: [], opened: false });
     fixState(this.s);
+    this.crownSweep();
+  }
+
+  // The winner's crown: s.crowns[pid] is when (on this referee's clock) it comes off again. Takes off any that
+  // are due and sets a timer for the next one; true if one came off.
+  crownSweep() {
+    clearTimeout(this.crT); this.crT = null;
+    const c = this.s.crowns;
+    if (!c || typeof c !== 'object') { delete this.s.crowns; return false; }
+    const now = Date.now();
+    let off = false, next = Infinity;
+    for (const [pid, until] of Object.entries(c)) {
+      if (!(until > now) || until > now + CROWN_MS + 60e3) { delete c[pid]; off = true; } else next = Math.min(next, until);
+    }
+    if (next < Infinity && !this.closed) this.crT = setTimeout(() => { if (this.crownSweep()) this.push(); }, next - now + 50);
+    return off;
   }
 
   // The host is the person who picks the game and starts it: the first person to sit down, and if they
@@ -723,6 +742,8 @@ export class Room {
     const s = this.s;
     // No points: the first player to play all their tiles (or cards) wins, and only wins are counted.
     if (winner) { winner.w = winner.w || {}; winner.w[s.game] = (winner.w[s.game] || 0) + 1; }
+    // ...and wears a crown on their head in their webcam picture for the next two minutes
+    if (winner) { s.crowns = s.crowns || {}; s.crowns[winner.pid] = Date.now() + CROWN_MS; this.crownSweep(); }
     s.result = winner ? { pid: winner.pid, name: winner.name } : { pid: null, name: '' };
     s.phase = 'over'; s.turn = null; s.work = null; s.pick = null;
     this.note(winner ? `${winner.name} wins!` : 'No winner this time');
