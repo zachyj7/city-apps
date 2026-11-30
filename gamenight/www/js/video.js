@@ -1,295 +1,454 @@
-// Faces around the table. Every pair of players keeps one two-way video call (a mesh: fine for 8 people
-// at small sizes). Calls start with a blank picture and silent sound; turning the camera on dials everyone
-// again with the real tracks (see redial). The old call keeps running until the new one has a picture, so
-// nobody's face goes black while it connects.
+// Faces around the table, through a video server (Cloudflare Realtime SFU). Each player keeps one connection to
+// the server: it sends its own camera + mic up once, and pulls down everyone else's. (Before, every pair of
+// players had its own call, so a phone uploaded up to 7 copies of itself; now it uploads one, which leaves room
+// for a much better picture.)
 //
-// Kept as close to live as the network allows (see tune): 5 frames a second and under 100 kbit/s a call (enough to see faces, and very little data,
-// which matters when a call goes through the paid relay), the smallest playback buffer the
-// browser will keep, smooth motion before sharpness when the connection is weak, and the calls' packets marked
-// as urgent.
-export const FPS = 5;
+// The server calls go through our Cloudflare Worker (WORKER in ice.js), which holds the secret. PeerJS still
+// carries the game; it also tells everyone where each player's camera is on the server (p.sfu: the session and
+// track names, see pubInfo), and that is how we know what to pull.
+//
+// Nobody's face goes black while something reconnects: a new pull of someone's camera only takes the place of
+// the old one once it has a picture, and a new connection to the server keeps the old one running until then.
+//
+// The camera is sent as two layers (simulcast): 640×480 at up to 20 fps (~450 kbit/s) and 320×240 (~150
+// kbit/s). The server forwards the big one when there are few faces to show, the small one when there are many
+// or when a viewer's connection is weak.
+import { WORKER, iceServers, relayOnly } from './ice.js';
+
+export const FPS = 20;
 const CAM = {
-  video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: FPS } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
+  video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: FPS } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
 };
+const LAYERS = [
+  { rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 450e3, maxFramerate: FPS },
+  { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 150e3, maxFramerate: 15 },
+];
+const BIG_UP_TO = 4;   // with at most this many other cameras on, pull the big layer; more, the small one
+
+async function api(method, path, body) {
+  const r = await fetch(WORKER + path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || d.errorCode) throw new Error(`${path}: ${d.errorDescription || d.errorCode || 'HTTP ' + r.status}`);
+  return d;
+}
+const rnd = () => Math.random().toString(36).slice(2, 10);
+const keyOf = x => x.s + '/' + x.v + '/' + x.a;
 
 export class Video {
-  constructor(onChange) {
+  // onChange: pictures came or went (redraw). onPublish: where our camera is on the server changed (tell everyone).
+  // onNudge(peerId, key): ask that player to send their camera up again (see nudged).
+  constructor(onChange, onPublish, onNudge) {
     this.onChange = onChange;
-    this.calls = new Map();     // remote peer id -> call
-    this.prev = new Map();      // remote peer id -> { call, stream }: the call being replaced, kept until the new one has a picture
-    this.stale = new Set();     // remote peer ids whose call doesn't carry what we send now (dialled again by sync)
-    this.streams = new Map();   // remote peer id -> MediaStream
+    this.onPublish = onPublish || (() => {});
+    this.onNudge = onNudge || (() => {});
+    this.fails = new Map();     // peer id -> { key, n, asked }: pulls of their camera that failed in a row
     this.cam = null;            // our camera + mic stream
-    this.peer = null;
-    this.blank = null;
-    this.want = [];             // who we should have a call with (see sync)
-    this.camPeers = new Set();  // which of them have their camera on (their picture should keep moving)
     this.micId = '';            // the microphone chosen in Settings ('' = the device's default)
-    this.healT = 0;
+    this.peer = null;           // our PeerJS peer: we are on a table while it is set
+    this.conn = null;           // { pc, sid, lost, dead }: our connection to the server
+    this.oldConn = null;        // the one before, kept running until the new one has pictures
+    this.q = Promise.resolve(); // server calls, one at a time (the server needs each answered before the next)
+    this.pub = null;            // { conn, sid, v, a, tv, ta }: our camera and mic on the server
+    this.pulls = new Map();     // peer id -> the newest pull of their camera { key, info, conn, ts, stream, got }
+    this.shown = new Map();     // peer id -> the pull whose picture is on screen (may be older than pulls')
+    this.pending = new Map();   // peer id -> key of a pull on its way
+    this.streams = new Map();   // peer id -> MediaStream on screen
+    this.want = new Map();      // peer id -> { cam, sfu }: who is at the table (see sync)
+    this.healT = 0; this.frozenT = 0;
+    // A phone that goes to another app stops sending its camera, and the server drops a track that gets nothing
+    // for 30 seconds. Coming back after a while: send the camera up afresh (everyone pulls the new one).
+    this.hiddenAt = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.hiddenAt = Date.now(); return; }
+      const away = this.hiddenAt ? Date.now() - this.hiddenAt : 0;
+      this.hiddenAt = 0;
+      if (away > 20000 && this.pub && this.cam) this.republish();
+      if (away > 20000) this.sync();
+    });
   }
 
-  // Must run inside a click so the silent audio is allowed to start.
-  init() {
-    const cv = document.createElement('canvas');
-    cv.width = 160; cv.height = 120;
-    const g = cv.getContext('2d');
-    const paint = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 160, 120); };
-    paint(); setInterval(paint, 1000);
-    const vt = cv.captureStream ? cv.captureStream(1).getVideoTracks()[0] : null;
-    let at = null;
-    try {
-      const ac = new (window.AudioContext || window.webkitAudioContext)();
-      at = ac.createMediaStreamDestination().stream.getAudioTracks()[0];
-    } catch (e) { /* no audio */ }
-    this.blank = { video: vt, audio: at };
-  }
-
-  track(kind) {
-    const real = this.cam && this.cam.getTracks().find(t => t.kind === kind && t.readyState === 'live');
-    return real || this.blank[kind];
-  }
-  outStream() { return new MediaStream([this.track('video'), this.track('audio')].filter(Boolean)); }
+  init() { /* (nothing to set up before the first click any more) */ }
 
   setPeer(peer) {
-    this.hangUpAll();
     this.peer = peer;
-    // Calls drop now and then (a phone sleeps, Safari gives up on one): check every few seconds and dial again.
     clearInterval(this.healT);
-    this.healT = setInterval(() => this.sync(this.want), 5000);
+    this.healT = setInterval(() => this.sync(), 5000);
     clearInterval(this.frozenT);
     this.frozenT = setInterval(() => this.checkFrozen(), 2000);
-    peer.on('call', call => {
-      const id = call.peer, mine = this.calls.get(id);
-      // Both of us dialled at once (say we both turned a camera on): keep the call from the lower id, on both sides.
-      if (mine && mine.out && !mine.got && this.peer.id < id) { try { call.close(); } catch (e) { /* ignore */ } return; }
-      this.replace(id);
-      this.stale.delete(id);   // our answer carries what we send now
-      this.watchCall(call);
-      call.answer(this.outStream());
-      preferVP8(call.peerConnection);
-    });
+    this.sync();
     this.onChange();
   }
 
-  // A new call to id is about to take over: keep the current one (if it has a picture) until the new one does.
-  replace(id) {
-    const cur = this.calls.get(id);
-    if (!cur) return;
-    this.calls.delete(id);
-    if (cur.got && alive(cur)) {
-      const pv = this.prev.get(id);
-      if (pv) try { pv.call.close(); } catch (e) { /* ignore */ }
-      this.prev.set(id, { call: cur, stream: this.streams.get(id) });
-    } else try { cur.close(); } catch (e) { /* ignore */ }
+  // What the others need to pull our camera and mic (sent with hello and cam messages), or null.
+  pubInfo() {
+    const p = this.pub;
+    return p && this.cam ? { s: p.sid, v: p.v || '', a: p.a || '' } : null;
   }
 
-  watchCall(call) {
-    const id = call.peer;
-    this.calls.set(id, call);
-    const timer = setTimeout(() => { if (!call.got && this.calls.get(id) === call) this.drop(id, call); }, 20000);
-    call.on('stream', s => {
-      clearTimeout(timer);
-      if (this.calls.get(id) !== call) return;
-      call.got = true;
-      this.streams.set(id, s);
-      const pv = this.prev.get(id);   // the new call has a picture: the old one can go
-      if (pv) { this.prev.delete(id); try { pv.call.close(); } catch (e) { /* ignore */ } }
-      this.tune(call); this.onChange();
+  op(fn) {
+    const run = async () => {
+      try { await fn(); } catch (e) {
+        console.warn('[video]', e && e.message ? e.message : e);
+        // A call that failed half way leaves our side and the server's disagreeing: start a fresh connection.
+        const c = this.conn;
+        if (c && !c.dead && c.pc.signalingState !== 'stable') this.heal();
+      }
+    };
+    this.q = this.q.then(run);
+    return this.q;
+  }
+
+  async ensureConn() {
+    if (this.conn && !this.conn.dead) return this.conn;
+    const ice = await iceServers();
+    const pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle', iceTransportPolicy: relayOnly() ? 'relay' : 'all' });
+    let sid;
+    try { sid = (await api('POST', '/sessions/new')).sessionId; } catch (e) { pc.close(); throw e; }
+    const conn = { pc, sid, lost: 0, dead: false };
+    pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'failed' && this.conn === conn) this.heal();
+      this.onChange();
     });
-    if (call.peerConnection) call.peerConnection.addEventListener('connectionstatechange', () => { if (call.peerConnection.connectionState === 'connected') this.tune(call); });
-    call.on('close', () => this.drop(id, call));
-    call.on('error', () => this.drop(id, call));
+    this.conn = conn;
+    return conn;
   }
 
-  drop(id, call) {
-    const pv = this.prev.get(id);
-    if (pv && pv.call === call) { this.prev.delete(id); try { call.close(); } catch (e) { /* ignore */ } return; }
-    if (this.calls.get(id) !== call) return;
-    this.calls.delete(id); this.streams.delete(id);
-    try { call.close(); } catch (e) { /* ignore */ }
-    // The new call didn't work out: go back to the old one if it is still going, and try again later.
-    if (pv) {
-      this.prev.delete(id);
-      if (alive(pv.call)) { this.calls.set(id, pv.call); if (pv.stream) this.streams.set(id, pv.stream); this.stale.add(id); }
-      else try { pv.call.close(); } catch (e) { /* ignore */ }
+  // Our connection to the server is gone (or wedged): make a new one in the background, send our camera up
+  // again and pull everyone again. The pictures on screen stay until their new pulls have a picture.
+  heal() {
+    const c = this.conn;
+    if (!c || c.dead) return;
+    c.dead = true;
+    if (this.oldConn && this.oldConn !== c) try { this.oldConn.pc.close(); } catch (e) { /* ignore */ }
+    this.oldConn = c;
+    setTimeout(() => { if (this.oldConn === c) { this.oldConn = null; try { c.pc.close(); } catch (e) { /* ignore */ } } }, 25000);
+    for (const [id, p] of [...this.pulls]) if (p.conn === c) { clearTimeout(p.timer); this.pulls.delete(id); }
+    if (this.pub && this.pub.conn === c) { this.pub = null; if (this.cam && this.peer) this.op(() => this.publishNow()); }
+    if (this.peer) this.sync();
+  }
+
+  // Our camera and mic go up to the server as new tracks (any old ones are closed first).
+  republish() {
+    this.op(async () => {
+      await this.unpublishNow();
+      if (this.cam && this.peer) await this.publishNow();
+      else this.onPublish();
+    });
+  }
+
+  async publishNow() {
+    if (!this.cam || !this.peer || this.pub) return;
+    const conn = await this.ensureConn(), pc = conn.pc;
+    const vt = this.cam.getVideoTracks()[0], at = this.cam.getAudioTracks()[0];
+    let tv = null, ta = null;
+    // Always new slots (the server won't take a new track in a slot it closed before).
+    if (vt) {
+      // (priority can't go in here: Chrome refuses the whole list. It is set afterwards, see urgent.)
+      try { tv = pc.addTransceiver(vt, { direction: 'sendonly', sendEncodings: LAYERS.map(l => ({ ...l })) }); }
+      catch (e) { tv = pc.addTransceiver(vt, { direction: 'sendonly', sendEncodings: [{ maxBitrate: LAYERS[0].maxBitrate, maxFramerate: FPS }] }); }
+      preferVP8(tv);
     }
-    this.onChange();
+    if (at) ta = pc.addTransceiver(at, { direction: 'sendonly' });
+    if (!tv && !ta) return;
+    await pc.setLocalDescription(await pc.createOffer());
+    const name = rnd(), tracks = [];
+    if (tv) tracks.push({ location: 'local', mid: tv.mid, trackName: name + '-v' });
+    if (ta) tracks.push({ location: 'local', mid: ta.mid, trackName: name + '-a' });
+    const d = await api('POST', `/sessions/${conn.sid}/tracks/new`, { sessionDescription: { type: 'offer', sdp: pc.localDescription.sdp }, tracks });
+    await pc.setRemoteDescription(d.sessionDescription);
+    const bad = (d.tracks || []).find(t => t.errorCode);
+    this.pub = { conn, sid: conn.sid, v: tv ? name + '-v' : '', a: ta ? name + '-a' : '', tv, ta, at: Date.now() };
+    if (bad) throw new Error('publish: ' + (bad.errorDescription || bad.errorCode));
+    for (const t of [tv, ta]) if (t) await urgent(t.sender, t === tv);
+    this.onPublish();
   }
 
-  // Dial id with what we send now, in place of any call there is.
-  dial(id) {
-    let call;
-    try { call = this.peer.call(id, this.outStream()); } catch (e) { return; }
-    if (!call) return;
-    call.out = true;
-    preferVP8(call.peerConnection);   // (before the offer is written, which happens a moment later)
-    this.stale.delete(id);
-    this.replace(id);
-    this.watchCall(call);
+  async unpublishNow() {
+    const p = this.pub;
+    if (!p) return;
+    this.pub = null;
+    if (p.conn === this.conn && !p.conn.dead) await this.closeMids(p.conn, [p.tv, p.ta], true);
   }
 
-  // The Reconnect video button: a fresh call to id now (the old one stays up until the new one has a picture).
+  // Stop some of our tracks on the server (ours going up, or someone's we were pulling). They are parked as
+  // inactive rather than stopped: stopping the first one would take the whole connection down with it (it
+  // carries the bundle). The server may put a later pull into a parked slot (pullNow turns it back on).
+  async closeMids(conn, ts, mine) {
+    const pc = conn.pc;
+    ts = ts.filter(t => t && t.mid != null && t.direction !== 'inactive' && t.currentDirection !== 'stopped');
+    if (!ts.length || conn.dead || pc.signalingState === 'closed') return;
+    const mids = ts.map(t => ({ mid: t.mid }));
+    for (const t of ts) {
+      try { t.direction = 'inactive'; } catch (e) { /* ignore */ }
+      if (mine) await t.sender.replaceTrack(null).catch(() => {});
+    }
+    await pc.setLocalDescription(await pc.createOffer());
+    const d = await api('PUT', `/sessions/${conn.sid}/tracks/close`, { tracks: mids, sessionDescription: { type: 'offer', sdp: pc.localDescription.sdp }, force: false });
+    if (d.sessionDescription) await pc.setRemoteDescription(d.sessionDescription);
+  }
+
+  rid() {
+    let n = 0;
+    for (const w of this.want.values()) if (w.cam && w.sfu) n++;
+    return n <= BIG_UP_TO ? 'f' : 'h';
+  }
+
+  async pullNow(info, key) {
+    const conn = await this.ensureConn(), pc = conn.pc, rid = this.rid();
+    const tracks = [];
+    if (info.v) tracks.push({ location: 'remote', sessionId: info.s, trackName: info.v, simulcast: { preferredRid: rid, priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } });
+    if (info.a) tracks.push({ location: 'remote', sessionId: info.s, trackName: info.a });
+    const d = await api('POST', `/sessions/${conn.sid}/tracks/new`, { tracks });
+    if (d.requiresImmediateRenegotiation && d.sessionDescription) {
+      await pc.setRemoteDescription(d.sessionDescription);
+      // The server may put this pull in a slot we parked as inactive (see closeMids): receive on it again.
+      for (const t of d.tracks || []) {
+        const x = !t.errorCode && pc.getTransceivers().find(y => y.mid === t.mid);
+        if (x && x.direction !== 'recvonly') try { x.direction = 'recvonly'; } catch (e) { /* ignore */ }
+      }
+      await pc.setLocalDescription(await pc.createAnswer());
+      await api('PUT', `/sessions/${conn.sid}/renegotiate`, { sessionDescription: { type: 'answer', sdp: pc.localDescription.sdp } });
+    }
+    const ts = (d.tracks || []).filter(t => !t.errorCode).map(t => pc.getTransceivers().find(x => x.mid === t.mid)).filter(Boolean);
+    const bad = (d.tracks || []).find(t => t.errorCode);
+    if (bad || !ts.length) {
+      if (ts.length) await this.closeMids(conn, ts);
+      throw new Error('pull: ' + (bad ? bad.errorDescription || bad.errorCode : 'no tracks'));
+    }
+    for (const t of ts) {
+      const r = t.receiver;
+      try { if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; } catch (e) { /* not supported */ }
+    }
+    return { key, info, conn, ts, rid, stream: new MediaStream(ts.map(t => t.receiver.track)), got: false };
+  }
+
+  startPull(id, info) {
+    const key = keyOf(info);
+    this.pending.set(id, key);
+    this.op(async () => {
+      const w = this.want.get(id);
+      if (this.pending.get(id) !== key || !this.peer || !w || !w.cam || !w.sfu || keyOf(w.sfu) !== key) {
+        if (this.pending.get(id) === key) this.pending.delete(id);
+        return;
+      }
+      let p;
+      try { p = await this.pullNow(info, key); }
+      catch (e) {
+        // The server keeps saying their camera isn't there although they say it is: ask them to send it again.
+        const f = this.fails.get(id);
+        const n = f && f.key === key ? f.n + 1 : 1;
+        this.fails.set(id, { key, n, asked: f && f.key === key ? f.asked : 0 });
+        const g = this.fails.get(id);
+        if (n >= 3 && Date.now() - g.asked > 30000) { g.asked = Date.now(); this.onNudge(id, key); }
+        throw e;
+      } finally { if (this.pending.get(id) === key) this.pending.delete(id); }
+      this.fails.delete(id);
+      const old = this.pulls.get(id);
+      this.pulls.set(id, p);
+      if (old && old !== this.shown.get(id)) this.closePull(old);
+      this.watchPull(id, p);
+    });
+  }
+
+  watchPull(id, p) {
+    const vt = p.stream.getVideoTracks()[0];
+    p.arrived = () => {
+      if (p.got || p.closed || this.pulls.get(id) !== p) return;
+      p.got = true; clearTimeout(p.timer);
+      const old = this.shown.get(id);
+      this.shown.set(id, p);
+      this.streams.set(id, p.stream);
+      if (old && old !== p) this.closePull(old);
+      this.retireOldConn();
+      this.onChange();
+    };
+    if (!vt || !vt.muted) p.arrived();
+    else vt.addEventListener('unmute', p.arrived, { once: true });
+    // No picture after a while: give up on this one (the next sync pulls again).
+    p.timer = setTimeout(() => { if (!p.got && this.pulls.get(id) === p) { this.pulls.delete(id); this.closePull(p); } }, 20000);
+  }
+
+  // Once nothing on screen comes through the old connection any more, close it.
+  retireOldConn() {
+    const c = this.oldConn;
+    if (!c) return;
+    for (const p of this.shown.values()) if (p.conn === c) return;
+    this.oldConn = null;
+    try { c.pc.close(); } catch (e) { /* ignore */ }
+  }
+
+  closePull(p) {
+    if (!p || p.closed) return;
+    p.closed = true; clearTimeout(p.timer);
+    if (p.conn !== this.conn || p.conn.dead) return;   // that whole connection is going away
+    this.op(() => this.closeMids(p.conn, p.ts));
+  }
+
+  // Stop pulling id's camera (they left, or turned it off).
+  forget(id) {
+    this.pending.delete(id);
+    const a = this.pulls.get(id), b = this.shown.get(id);
+    this.pulls.delete(id); this.shown.delete(id);
+    const had = this.streams.delete(id);
+    this.closePull(a); if (b !== a) this.closePull(b);
+    if (had) this.onChange();
+  }
+
+  // Who is at the table: ids (their PeerJS ids), which of them have the camera on, and where each one's camera is
+  // on the server. Called with every game state; with no arguments, it re-checks (every few seconds).
+  sync(ids, camIds, sfu) {
+    if (ids) {
+      const cams = new Set(camIds || []);
+      this.want = new Map(ids.map(id => [id, { cam: cams.has(id), sfu: (sfu && sfu[id]) || null }]));
+    }
+    if (!this.peer) return;
+    for (const id of new Set([...this.pulls.keys(), ...this.shown.keys(), ...this.pending.keys()])) {
+      const w = this.want.get(id);
+      if (!w || !w.cam || !w.sfu) this.forget(id);
+    }
+    // Our connection died without saying so (a phone that slept, a network that changed): a new one.
+    const c = this.conn, now = Date.now();
+    if (c && !c.dead) {
+      const st = c.pc.connectionState;
+      if (st === 'disconnected') c.lost = c.lost || now; else c.lost = 0;
+      if (st === 'failed' || st === 'closed' || (c.lost && now - c.lost > 8000)) this.heal();
+    }
+    if (this.cam && !this.pub && !this.publishing) {
+      this.publishing = true;
+      this.op(() => this.publishNow()).then(() => { this.publishing = false; });
+    }
+    for (const [id, w] of this.want) {
+      if (!w.cam || !w.sfu || id === this.peer.id) continue;
+      const key = keyOf(w.sfu), p = this.pulls.get(id);
+      if ((p && p.key === key) || this.pending.get(id) === key) continue;
+      this.startPull(id, w.sfu);
+    }
+    // Big or small pictures, by how many there are to show.
+    const rid = this.rid();
+    for (const p of this.pulls.values()) {
+      if (p.rid === rid || p.closed || p.conn !== this.conn || !p.info.v) continue;
+      p.rid = rid;
+      const t = p.ts.find(x => x.receiver.track.kind === 'video');
+      if (t) this.op(() => api('PUT', `/sessions/${p.conn.sid}/tracks/update`, { tracks: [{ location: 'remote', sessionId: p.info.s, trackName: p.info.v, mid: t.mid, simulcast: { preferredRid: rid, priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } }] }));
+    }
+  }
+
+  // Someone can't get our camera from the server (key: the one they tried). If it is still the one we send, send
+  // it up again (not more than every 20 seconds, however many ask).
+  nudged(key) {
+    const info = this.pubInfo();
+    if (!info || keyOf(info) !== key || Date.now() - (this.pub.at || 0) < 20000) return;
+    this.pub.at = Date.now();
+    this.republish();
+  }
+
+  // The Reconnect video button: pull id's camera again now (the picture on screen stays until the new one comes).
   reconnect(id) {
-    if (!this.peer || !this.peer.id || this.peer.destroyed || id === this.peer.id) return false;
-    this.dial(id);
+    if (!this.peer || this.peer.destroyed || id === this.peer.id) return false;
+    const w = this.want.get(id);
+    const p = this.pulls.get(id);
+    if (p) { this.pulls.delete(id); if (p !== this.shown.get(id)) this.closePull(p); }
+    // Nothing on screen from them at all: our own connection may be the trouble.
+    if (!this.shown.get(id) && this.conn && this.conn.pc.connectionState !== 'connected') this.heal();
+    if (w && w.cam && w.sfu) this.startPull(id, w.sfu);
     return true;
   }
 
-  // For Settings > Video check: how each call is doing, from the browser's own counters. Rates are worked out
-  // since the last time this was asked (so ask every couple of seconds).
+  // A picture that stops moving while the connection still says it is fine: pull it again. And our own camera:
+  // if the server stopped getting it, send it up again.
+  async checkFrozen() {
+    const c = this.conn, now = Date.now();
+    if (!c || c.dead || c.pc.connectionState !== 'connected') return;
+    for (const [id, p] of [...this.pulls]) {
+      const t = p.ts.find(x => x.receiver.track.kind === 'video'), w = this.want.get(id);
+      if (!t || !w || !w.cam || p.conn !== c) { p.framesAt = 0; continue; }
+      let frames = -1;
+      try { (await t.receiver.getStats()).forEach(r => { if (r.type === 'inbound-rtp') frames = Math.max(frames, r.framesDecoded || 0); }); } catch (e) { continue; }
+      if (frames < 0 || this.pulls.get(id) !== p) continue;
+      if (frames > 0 && !p.got && p.arrived) p.arrived();   // (a browser that doesn't say 'unmute')
+      if (!p.got) continue;
+      if (!p.framesAt || frames !== p.frames || document.hidden) { p.frames = frames; p.framesAt = now; continue; }
+      if (now - p.framesAt > 5000) { p.framesAt = now; this.reconnect(id); }
+    }
+    const pub = this.pub;
+    if (pub && pub.tv && pub.conn === c && now - pub.at > 10000 && !document.hidden) {   // (hidden: the camera may be paused on purpose)
+      let sent = -1;
+      try { (await pub.tv.sender.getStats()).forEach(r => { if (r.type === 'outbound-rtp') sent = Math.max(0, sent) + (r.bytesSent || 0); }); } catch (e) { return; }
+      if (sent < 0 || this.pub !== pub) return;
+      if (pub.sent == null || sent !== pub.sent) { pub.sent = sent; pub.sentAt = now; return; }
+      if (now - pub.sentAt > 8000) { pub.sentAt = now; this.republish(); }
+    }
+  }
+
+  // For Settings > Video check: how each person's picture is doing, from the browser's own counters. Rates are
+  // worked out since the last time this was asked (so ask every couple of seconds).
   async report() {
-    const out = [];
-    for (const [id, c] of this.calls) {
-      const pc = c.peerConnection, row = { peer: id, state: pc ? pc.connectionState : 'none', got: !!c.got };
-      if (pc) {
-        let st;
-        try { st = await pc.getStats(); } catch (e) { st = null; }
-        if (st) {
-          let o = null, i = null, pair = null;
-          const byId = new Map();
-          st.forEach(r => {
-            byId.set(r.id, r);
-            if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video') o = r;
-            if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video') i = r;
-            if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = pair || r;
-          });
-          st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = byId.get(r.selectedCandidatePairId) || pair; });
-          const prev = c.rep || {}, now = performance.now(), dt = prev.t ? (now - prev.t) / 1000 : 0;
-          const rate = (v, k) => (dt && v != null && prev[k] != null ? Math.max(0, (v - prev[k]) / dt) : null);
-          if (o) {
-            row.outFps = rate(o.framesEncoded, 'fe');
-            row.outKbps = rate(o.bytesSent, 'bs') != null ? rate(o.bytesSent, 'bs') * 8 / 1000 : null;
-            row.outCodec = (byId.get(o.codecId) || {}).mimeType;
-            row.enc = o.encoderImplementation; row.hwEnc = o.powerEfficientEncoder;
-            row.limit = o.qualityLimitationReason;
-            row.size = o.frameWidth ? o.frameWidth + '×' + o.frameHeight : '';
-          }
+    const c = this.conn, out = [], now = performance.now();
+    if (!c) return [...this.want.keys()].map(peer => ({ peer, state: 'none', got: false }));
+    const state = c.pc.connectionState;
+    // the route to the server
+    let relay = null, rtt = null;
+    try {
+      const st = await c.pc.getStats(), byId = new Map();
+      let pair = null;
+      st.forEach(r => { byId.set(r.id, r); if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = pair || r; });
+      st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = byId.get(r.selectedCandidatePairId) || pair; });
+      if (pair) {
+        const loc = byId.get(pair.localCandidateId);
+        relay = !!(loc && loc.candidateType === 'relay');
+        rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+      }
+    } catch (e) { /* no stats */ }
+    // ours going up (the same for everyone: the server copies it to each of them)
+    const mine = {};
+    const pub = this.pub;
+    if (pub && pub.tv) {
+      try {
+        const st = await pub.tv.sender.getStats(), byId = new Map();
+        let bytes = 0, top = null;
+        st.forEach(r => { byId.set(r.id, r); if (r.type === 'outbound-rtp') { bytes += r.bytesSent || 0; if (!top || (r.frameWidth || 0) > (top.frameWidth || 0)) top = r; } });
+        const prev = pub.rep || {}, dt = prev.t ? (now - prev.t) / 1000 : 0;
+        if (top) {
+          mine.outFps = dt && prev.fe != null ? Math.max(0, (top.framesEncoded - prev.fe) / dt) : null;
+          mine.outKbps = dt && prev.bs != null ? Math.max(0, (bytes - prev.bs) / dt) * 8 / 1000 : null;
+          mine.outCodec = (byId.get(top.codecId) || {}).mimeType;
+          mine.enc = top.encoderImplementation; mine.hwEnc = top.powerEfficientEncoder;
+          mine.limit = top.qualityLimitationReason;
+          mine.size = top.frameWidth ? top.frameWidth + '×' + top.frameHeight : '';
+          pub.rep = { t: now, fe: top.framesEncoded, bs: bytes };
+        }
+      } catch (e) { /* no stats */ }
+    }
+    for (const peer of this.want.keys()) {
+      const p = this.shown.get(peer) || this.pulls.get(peer);
+      const row = { peer, state: p && p.conn !== c ? p.conn.pc.connectionState : state, got: !!(p && p.got), relay, rtt, ...mine };
+      const t = p && p.ts.find(x => x.receiver.track.kind === 'video');
+      if (t) {
+        try {
+          const st = await t.receiver.getStats(), byId = new Map();
+          let i = null;
+          st.forEach(r => { byId.set(r.id, r); if (r.type === 'inbound-rtp') i = r; });
           if (i) {
-            row.inFps = rate(i.framesDecoded, 'fd');
-            row.inKbps = rate(i.bytesReceived, 'br') != null ? rate(i.bytesReceived, 'br') * 8 / 1000 : null;
+            const prev = p.rep || {}, dt = prev.t ? (now - prev.t) / 1000 : 0;
+            row.inFps = dt && prev.fd != null ? Math.max(0, (i.framesDecoded - prev.fd) / dt) : null;
+            row.inKbps = dt && prev.br != null ? Math.max(0, (i.bytesReceived - prev.br) / dt) * 8 / 1000 : null;
             row.inCodec = (byId.get(i.codecId) || {}).mimeType;
             row.dec = i.decoderImplementation; row.hwDec = i.powerEfficientDecoder;
             row.lost = i.packetsReceived ? Math.round(100 * (i.packetsLost || 0) / (i.packetsReceived + (i.packetsLost || 0))) : 0;
             row.freezes = i.freezeCount;
+            row.inSize = i.frameWidth ? i.frameWidth + '×' + i.frameHeight : '';
+            p.rep = { t: now, fd: i.framesDecoded, br: i.bytesReceived };
           }
-          if (pair) {
-            const loc = byId.get(pair.localCandidateId), rem = byId.get(pair.remoteCandidateId);
-            row.relay = !!((loc && loc.candidateType === 'relay') || (rem && rem.candidateType === 'relay'));
-            row.rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
-          }
-          c.rep = { t: now, fe: o && o.framesEncoded, bs: o && o.bytesSent, fd: i && i.framesDecoded, br: i && i.bytesReceived };
-        }
+        } catch (e) { /* no stats */ }
       }
       out.push(row);
     }
     return out;
-  }
-
-  hangUpAll() {
-    for (const c of this.calls.values()) try { c.close(); } catch (e) { /* ignore */ }
-    for (const pv of this.prev.values()) try { pv.call.close(); } catch (e) { /* ignore */ }
-    this.calls.clear(); this.streams.clear(); this.prev.clear(); this.stale.clear();
-  }
-
-  // Keep a call open to every other player at the table. The lower id dials so each pair has one call.
-  sync(ids, camIds) {
-    this.want = ids;
-    if (camIds) this.camPeers = new Set(camIds);
-    if (!this.peer || !this.peer.id || this.peer.destroyed) return;
-    const want = new Set(ids), now = Date.now();
-    for (const [id, pv] of [...this.prev]) if (!want.has(id)) this.drop(id, pv.call);
-    for (const [id, c] of [...this.calls]) {
-      if (!want.has(id)) { this.drop(id, c); continue; }
-      // A call whose connection died without hanging up (a phone that slept, a network that changed) shows a
-      // frozen or black picture for good: hang it up, so it gets dialled again.
-      const st = c.peerConnection && c.peerConnection.connectionState;
-      if (st === 'disconnected') { c.lost = c.lost || now; } else c.lost = 0;
-      if (st === 'failed' || st === 'closed' || (c.lost && now - c.lost > 8000)) this.drop(id, c);
-    }
-    for (const id of [...this.stale]) if (!want.has(id)) this.stale.delete(id);
-    for (const id of want) {
-      if (id === this.peer.id) continue;
-      const c = this.calls.get(id);
-      if (c ? this.stale.has(id) && c.got : this.peer.id < id) this.dial(id);
-    }
-    for (const c of this.calls.values()) this.tune(c);   // (the share of upload for each call changes with how many there are)
-  }
-
-  // A picture that stops moving while the call still says it is connected (the network dropped the video but
-  // not the call): count the frames that arrive, and dial again if none have for a while. Only for people whose
-  // camera is on (the blank picture hardly changes).
-  async checkFrozen() {
-    const now = Date.now();
-    for (const [id, c] of [...this.calls]) {
-      const pc = c.peerConnection;
-      if (!c.got || !pc || pc.connectionState !== 'connected' || !this.camPeers.has(id)) { c.framesAt = 0; continue; }
-      let frames = -1;
-      try {
-        (await pc.getStats()).forEach(r => { if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video') frames = Math.max(frames, r.framesDecoded || r.framesReceived || 0); });
-      } catch (e) { continue; }
-      if (frames < 0 || this.calls.get(id) !== c) continue;
-      if (!c.framesAt || frames !== c.frames) { c.frames = frames; c.framesAt = now; continue; }
-      if (now - c.framesAt > 5000) { c.framesAt = now; this.dial(id); }   // frozen: a fresh call (the old one stays up until it has a picture)
-    }
-  }
-
-  // Make a call as close to live as it can be. Each setting is a request the browser may ignore (Safari ignores
-  // some), and each is only sent when it isn't already in place, so this is cheap to repeat.
-  tune(call) {
-    const pc = call && call.peerConnection;
-    if (!pc || pc.connectionState === 'closed') return;
-    // Incoming: the browser holds pictures and sound in a buffer to smooth out a bumpy connection. Ask for the
-    // smallest one it will keep (it still grows by itself if the connection really is bumpy).
-    for (const r of pc.getReceivers()) {
-      try {
-        if ('jitterBufferTarget' in r) { if (r.jitterBufferTarget !== 0) r.jitterBufferTarget = 0; }
-        else if ('playoutDelayHint' in r && r.playoutDelayHint !== 0) r.playoutDelayHint = 0;   // older Chrome
-      } catch (e) { /* not supported here */ }
-    }
-    // Outgoing: up to 5 frames a second; on a weak connection keep the motion smooth and let the picture get a
-    // little softer (rather than freezing); share the upload between the calls; mark the packets as urgent.
-    const bitrate = Math.round(Math.min(90e3, Math.max(50e3, 400e3 / Math.max(1, this.calls.size))));
-    for (const s of pc.getSenders()) {
-      const kind = s.track && s.track.kind;
-      if (!kind || !s.getParameters) continue;
-      const p = s.getParameters(), e = p.encodings && p.encodings[0];
-      if (!e) continue;   // not set up yet: done on the next pass
-      let change = false;
-      const set = (o, k, v) => { if (o[k] !== v) { o[k] = v; change = true; } };
-      set(e, 'priority', 'high'); set(e, 'networkPriority', 'high');
-      if (kind === 'video') { set(e, 'maxFramerate', FPS); set(e, 'maxBitrate', bitrate); set(p, 'degradationPreference', 'maintain-framerate'); }
-      if (!change) continue;
-      s.setParameters(p).catch(() => {
-        // a browser that refuses part of it: try again with just the frame rate and the upload share
-        if (kind !== 'video') return;
-        const q = s.getParameters(), f = q.encodings && q.encodings[0];
-        if (!f) return;
-        f.maxFramerate = FPS; f.maxBitrate = bitrate;
-        s.setParameters(q).catch(() => {});
-      });
-    }
-  }
-
-  // Call everyone again with what we send now. Used when the camera or microphone starts or stops: swapping the
-  // picture into a call that started with the blank one leaves it black in Safari, while a fresh call works
-  // everywhere. The other side answers the new call in place of the old one.
-  // Until a new call has a picture the old one carries on, with the picture swapped in where the browser can.
-  redial() {
-    this.swapTracks();
-    if (!this.peer || !this.peer.id || this.peer.destroyed) return;
-    for (const id of [...this.calls.keys()]) this.dial(id);
-  }
-
-  swapTracks() {
-    for (const c of this.calls.values()) {
-      const pc = c.peerConnection;
-      if (!pc) continue;
-      for (const s of pc.getSenders()) {
-        const kind = s.track && s.track.kind;
-        if (kind) s.replaceTrack(this.track(kind)).catch(() => {});
-      }
-    }
   }
 
   async cameraOn(fake) {
@@ -305,14 +464,14 @@ export class Video {
     // faces move: tell the encoder smooth motion matters more than fine detail
     for (const t of this.cam.getVideoTracks()) try { t.contentHint = 'motion'; } catch (e) { /* not supported */ }
     // The camera can stop by itself (another app took it, the computer slept, it was unplugged): everyone would
-    // see the last picture frozen. Start it again; if that can't be done, send the blank picture.
+    // see the last picture frozen. Start it again; if that can't be done, turn it off.
     const cam = this.cam;
     for (const t of cam.getVideoTracks()) t.addEventListener('ended', () => {
       if (this.cam !== cam) return;
       for (const k of cam.getTracks()) k.stop();
-      this.cameraOn(fake).then(() => this.onChange(), () => { if (this.cam === cam) { this.cam = null; this.redial(); this.onChange(); } });
+      this.cameraOn(fake).then(() => this.onChange(), () => { if (this.cam === cam) { this.cam = null; this.republish(); this.onChange(); } });
     });
-    this.redial();
+    this.republish();
     return this.cam;
   }
 
@@ -324,7 +483,7 @@ export class Video {
     return t && t.getSettings ? t.getSettings().deviceId || '' : '';
   }
 
-  // Switch to another microphone. With the camera on, the new one goes into every call at once.
+  // Switch to another microphone. With the camera on, the new one replaces the old on the server at once.
   async useMic(id, on) {
     this.micId = id || '';
     if (!this.cam) return;   // used the next time the camera goes on
@@ -334,22 +493,29 @@ export class Video {
     t.enabled = on;
     for (const old of this.cam.getAudioTracks()) old.stop();
     this.cam = new MediaStream([...this.cam.getVideoTracks(), t]);
-    this.redial();
+    const pub = this.pub;
+    if (pub && pub.ta) await pub.ta.sender.replaceTrack(t).catch(() => this.republish());
+    else this.republish();   // the camera started without a microphone: send both up again
     if (this.onChange) this.onChange();
   }
 
   cameraOff() {
     if (this.cam) for (const t of this.cam.getTracks()) t.stop();
     this.cam = null;
-    this.redial();
+    this.republish();
   }
 
-  // Hang up every call and turn the camera off.
+  // Leave the table: stop pulling, turn the camera off, close the connection to the server.
   stopAll() {
-    this.hangUpAll();
-    clearInterval(this.healT); clearInterval(this.frozenT); this.want = [];
-    this.cameraOff();
+    for (const id of [...new Set([...this.pulls.keys(), ...this.shown.keys()])]) this.forget(id);
+    clearInterval(this.healT); clearInterval(this.frozenT);
+    this.want = new Map();
     this.peer = null;
+    if (this.cam) for (const t of this.cam.getTracks()) t.stop();
+    this.cam = null;
+    const conns = [this.conn, this.oldConn];
+    this.conn = null; this.oldConn = null; this.pub = null;
+    this.op(() => { for (const c of conns) if (c) try { c.dead = true; c.pc.close(); } catch (e) { /* ignore */ } });
   }
 
   setMic(on) {
@@ -358,25 +524,26 @@ export class Video {
   hasMic() { return !!(this.cam && this.cam.getAudioTracks().length); }
 }
 
-// Faces are sent as VP8 where both sides can: it is compressed in software, which any device manages at this
-// size and frame rate. H.264 (what Safari and iPhones pick by default) uses the device's video chip, and many
-// can only run a few of those at once: past about four calls, pictures froze or went black.
-function preferVP8(pc) {
+// Faces are sent as VP8 where the browser can: it is compressed in software, which any device manages at this
+// size and frame rate. H.264 (what Safari and iPhones pick by default) uses the device's video chip, and some
+// can only run a few of those at once.
+function preferVP8(t) {
   try {
     const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
-    if (!pc || !caps || !pc.getTransceivers) return;
+    if (!t || !caps || !t.setCodecPreferences) return;
     const isVP8 = c => /\/vp8$/i.test(c.mimeType);
-    const order = [...caps.codecs.filter(isVP8), ...caps.codecs.filter(c => !isVP8(c))];
-    for (const t of pc.getTransceivers()) {
-      const kind = (t.receiver && t.receiver.track && t.receiver.track.kind) || (t.sender && t.sender.track && t.sender.track.kind);
-      if (kind === 'video' && t.setCodecPreferences) t.setCodecPreferences(order);
-    }
+    t.setCodecPreferences([...caps.codecs.filter(isVP8), ...caps.codecs.filter(c => !isVP8(c))]);
   } catch (e) { /* the browser's own choice, then */ }
 }
 
-function alive(call) {
-  const st = call && call.peerConnection && call.peerConnection.connectionState;
-  return !!st && st !== 'closed' && st !== 'failed';
+// Mark our packets as urgent and, for the picture, keep motion smooth on a weak connection (softer rather than
+// frozen). Each part is a request the browser may refuse (Safari refuses some), so try them one at a time.
+async function urgent(sender, video) {
+  const tryOne = async f => {
+    try { const p = sender.getParameters(); if (!p.encodings || !p.encodings.length) return; f(p); await sender.setParameters(p); } catch (e) { /* not supported here */ }
+  };
+  await tryOne(p => { for (const e of p.encodings) { e.priority = 'high'; e.networkPriority = 'high'; } });
+  if (video) await tryOne(p => { p.degradationPreference = 'maintain-framerate'; });
 }
 
 // Ask for each in turn until one works. Blocked permission or no device: stop at once, the rest would fail too.
@@ -391,19 +558,30 @@ async function firstThatWorks(asks) {
 
 // A moving test picture instead of a real camera (add ?fakecam to the address), for trying it out on one computer.
 function fakeCamera() {
+  const W = 640, H = 480;
   const cv = document.createElement('canvas');
-  cv.width = 320; cv.height = 240;
+  cv.width = W; cv.height = H;
   const g = cv.getContext('2d');
   const hue = Math.floor(Math.random() * 360);
   let t = 0;
   setInterval(() => {
     t++;
-    g.fillStyle = `hsl(${hue},60%,40%)`; g.fillRect(0, 0, 320, 240);
+    const x = Math.sin(t / 10) * 60;
+    g.fillStyle = `hsl(${hue},60%,40%)`; g.fillRect(0, 0, W, H);
     g.fillStyle = '#ffe9c9';
-    g.beginPath(); g.arc(160 + Math.sin(t / 8) * 30, 120, 70, 0, 7); g.fill();
+    g.beginPath(); g.arc(320 + x, 240, 140, 0, 7); g.fill();
     g.fillStyle = '#222';
-    g.beginPath(); g.arc(135 + Math.sin(t / 8) * 30, 105, 9, 0, 7); g.arc(185 + Math.sin(t / 8) * 30, 105, 9, 0, 7); g.fill();
-    g.fillRect(140 + Math.sin(t / 8) * 30, 150, 40, 8);
+    g.beginPath(); g.arc(270 + x, 210, 18, 0, 7); g.arc(370 + x, 210, 18, 0, 7); g.fill();
+    g.fillRect(280 + x, 300, 80, 16);
+    g.font = '28px sans-serif'; g.fillText(String(t), 20, 40);   // a counter, to see the picture moving
   }, 1000 / FPS);
-  return cv.captureStream(FPS);
+  const s = cv.captureStream(FPS);
+  // a quiet tone as the "microphone", so the sound path is tried too
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), gn = ac.createGain(), d = ac.createMediaStreamDestination();
+    gn.gain.value = 0.01; o.connect(gn).connect(d); o.start();
+    s.addTrack(d.stream.getAudioTracks()[0]);
+  } catch (e) { /* video only */ }
+  return s;
 }
