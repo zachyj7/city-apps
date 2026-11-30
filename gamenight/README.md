@@ -273,7 +273,7 @@ Metered relay if the Worker can't be reached). Cost: the first 1,000 GB a month 
 ## The video Worker
 
 `worker/worker.js` passes the browser's calls on to the SFU and TURN service, with the secrets added. It only
-answers pages on `https://zachyj7.github.io` and `localhost`. It needs four values from the Cloudflare
+answers pages on `https://games.thezachjensen.com` (and the old `https://zachyj7.github.io`) and `localhost`. It needs four values from the Cloudflare
 dashboard (Realtime): the SFU app's **App ID** and **App Secret**, and a TURN key's **Token ID** and **API Token**.
 
 Put the Worker online (once, and again whenever `worker/worker.js` changes):

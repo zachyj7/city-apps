@@ -4,17 +4,17 @@
 const $ = s => document.querySelector(s);
 
 const DIAGRAM = `
-<svg class="bdiag" viewBox="0 0 760 446" role="img" aria-labelledby="bdT bdD">
+<svg class="bdiag" viewBox="0 0 760 530" role="img" aria-labelledby="bdT bdD">
   <title id="bdT">How a Game Night table is wired</title>
   <desc id="bdD">GitHub Pages serves the files. Every browser registers with the PeerJS broker, which introduces them.
-  The host's browser runs the referee and every other browser keeps a data connection to it. Video goes directly
-  between every pair of browsers, through the Metered TURN relay when a network blocks direct connections.
-  The host also posts a short notice about the lobby on a public MQTT broker so the start screen can list it.</desc>
+  The host's browser runs the referee and every other browser keeps a data connection to it. Each browser sends its
+  camera once to Cloudflare's video server, which copies it to everyone else; a small Cloudflare Worker holds the
+  key for it and hands out relay logins for phones. The host also posts a short notice about the lobby on a public MQTT broker so the start screen can list it.</desc>
   <defs><marker id="bdA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" class="bdarrow"/></marker></defs>
   <g class="bdsvc">
     <rect x="20" y="20" width="160" height="58" rx="10"/><text x="100" y="45">GitHub Pages</text><text x="100" y="64" class="bdsm">serves the files</text>
     <rect x="210" y="20" width="160" height="58" rx="10"/><text x="290" y="45">PeerJS broker</text><text x="290" y="64" class="bdsm">introductions only</text>
-    <rect x="400" y="20" width="160" height="58" rx="10"/><text x="480" y="45">Metered TURN</text><text x="480" y="64" class="bdsm">relay for strict networks</text>
+    <rect x="400" y="20" width="160" height="58" rx="10"/><text x="480" y="45">Video Worker</text><text x="480" y="64" class="bdsm">keys + relay logins</text>
     <rect x="590" y="20" width="150" height="58" rx="10"/><text x="665" y="45">EMQX MQTT</text><text x="665" y="64" class="bdsm">open-lobby notices</text>
   </g>
   <g class="bdhost">
@@ -35,11 +35,14 @@ const DIAGRAM = `
     <path d="M380 330 L380 262" marker-end="url(#bdA)" marker-start="url(#bdA)"/>
     <path d="M610 330 L470 262" marker-end="url(#bdA)" marker-start="url(#bdA)"/>
   </g>
+  <g class="bdsvc">
+    <rect x="250" y="452" width="260" height="58" rx="10"/><text x="380" y="477">Cloudflare video server</text><text x="380" y="496" class="bdsm">copies each camera to everyone</text>
+  </g>
   <g class="bdvid">
-    <path d="M190 372 L305 372"/><path d="M455 372 L570 372"/><path d="M115 392 C 200 425, 560 425, 645 392"/>
+    <path d="M115 392 L300 452"/><path d="M380 392 L380 452"/><path d="M645 392 L460 452"/>
   </g>
   <text x="650" y="300" class="bdlab">game messages (data channels)</text>
-  <text x="380" y="436" class="bdlab bdvidlab">video: a direct call between every pair</text>
+  <text x="640" y="485" class="bdlab bdvidlab">video: each camera goes up once</text>
   <text x="625" y="132" class="bdlab">lobby notice</text>
   <text x="250" y="128" class="bdlab">find each other</text>
 </svg>`;
@@ -49,8 +52,8 @@ const ARTICLE = `
   <p class="bkicker">The Game Night blog</p>
   <h1>Building a family game night with no server at all</h1>
   <p class="bdeck">An in-depth look at how Game Night is put together: nine games, up to eight people, everyone's
-  face around the table, and not a single machine of our own to keep running. Every package, service and tool,
-  and why each one is there.</p>
+  face around the table, and not a single machine of our own to keep running (the webcams ride on a rented
+  video service; more on that below). Every package, service and tool, and why each one is there.</p>
 </div>
 
 <section id="b-why">
@@ -67,18 +70,25 @@ then Idiot, Hearts and Mexican Train dominoes with the family's house rules. On 
 no accounts, no monthly bill, nothing to patch or restart. The whole app is a folder of static files. The
 browsers at the table find each other, and one of them quietly runs the game for everybody. Everything in the
 rest of this post follows from that choice.</p>
+<p>One change later bent that rule a little: on 29 November the webcams moved onto <b>Cloudflare Realtime</b>, a
+video server run by Cloudflare. It is still nothing we keep running (it is a service, and a family's game nights
+fit inside its free allowance), but the faces now go through someone else's machine. The section on faces explains
+why it was worth it.</p>
 </section>
 
 <section id="b-shape">
 <h2>The shape of the whole thing</h2>
 ${DIAGRAM}
-<p>Four small outside services do jobs a browser can't do alone, and none of them ever sees the game itself:</p>
+<p>A few outside services do jobs a browser can't do alone, and none of them ever sees the game itself:</p>
 <ul>
   <li><b>GitHub Pages</b> hands out the files (HTML, CSS, JavaScript, a few images).</li>
   <li><b>The PeerJS broker</b> introduces browsers to each other, like a switchboard operator who connects the
   call and then hangs up.</li>
-  <li><b>Metered's TURN relay</b> carries traffic for people whose network won't allow a direct connection
+  <li><b>Cloudflare Realtime</b> carries the webcams: each browser sends its camera up once and the video server
+  copies it to everyone else. Its <b>TURN relay</b> helps people whose network won't allow a direct connection
   (usually phones on cellular data).</li>
+  <li><b>A Cloudflare Worker</b>, about eighty lines, holds the secret key for Cloudflare Realtime so it never has to
+  be in the page, and hands out short-lived relay logins.</li>
   <li><b>A public MQTT broker</b> (EMQX) holds a one-line notice about each open lobby so the start screen can list them.</li>
 </ul>
 <p>Everything else, the rules, the shuffling, the computer players, the scores, runs in the players' own browsers.</p>
@@ -119,7 +129,8 @@ upgrade and nothing that can break because a dependency changed.</p>
 <tr><td><code>chess.js</code>, <code>checkers.js</code>, <code>mancala.js</code></td><td>The board games' rules and search-based computer players.</td></tr>
 <tr><td><code>cardview.js</code>, <code>cardtable.js</code>, <code>boardview.js</code></td><td>How each game looks.</td></tr>
 <tr><td><code>games.js</code></td><td>The list of games, their settings, player profiles and colors.</td></tr>
-<tr><td><code>video.js</code>, <code>ice.js</code></td><td>Webcam calls, and the list of STUN and TURN servers.</td></tr>
+<tr><td><code>video.js</code>, <code>ice.js</code></td><td>Webcams through the video server, and where the relay logins come from.</td></tr>
+<tr><td><code>worker/worker.js</code></td><td>The Cloudflare Worker that keeps the video server's key off the page (not part of the site itself).</td></tr>
 <tr><td><code>lobbies.js</code></td><td>A hand-written MQTT client that posts and reads open-lobby notices.</td></tr>
 <tr><td><code>lifetime.js</code>, <code>stats.js</code></td><td>Lifetime wins on every device, and the in-game statistics and coach.</td></tr>
 <tr><td><code>help.js</code></td><td>Sign-ins, and the helper's view of another player's screen.</td></tr>
@@ -156,23 +167,38 @@ paper scissors picks are passed only to the people involved.</p>
 
 <section id="b-video">
 <h2>Faces around the table</h2>
-<p>Video is a <b>mesh</b>: every pair of players keeps one two-way WebRTC call (<code>video.js</code>). With eight
-people that is 28 calls, which is fine at the sizes used here: cameras are asked for 320×240 at 5 frames a
-second, at most 90 kbit/s per call (less the more people there are). All the numbers are "ideal" rather than strict, because a strict frame-rate limit made some MacBook
-cameras refuse to start in Safari.</p>
-<p>Every call is tuned to be as close to live as the network allows. Each browser is asked to keep the smallest
-playback buffer it can (<code>jitterBufferTarget</code>), the picture keeps its frame rate and gets a little softer
-on a weak connection rather than freezing (<code>degradationPreference</code>), the upload is shared out between
-the calls, and the calls' packets are marked as urgent so home routers that honour it send them first.</p>
-<p>A neat detail: calls start <i>before</i> anyone turns their camera on. Each call begins with a blank picture
-(a black canvas turned into a video track with <code>captureStream</code>) and silent sound. Turning the camera on
-swaps the real tracks into every existing call with <code>replaceTrack</code> and also dials everyone again
-(Safari leaves a swapped-in picture black); the old call keeps running until the new one has a picture, so
-nobody's face blinks out. Calls whose connection quietly dies are noticed and redialled within seconds. Camera
-audio uses the browser's echo cancellation, noise suppression and automatic gain.</p>
-<p>Settings has a volume slider for each person, done with the <b>Web Audio API</b> (each person's sound runs
-through its own gain node), a microphone picker, and a microphone test that records four seconds with
-<b>MediaRecorder</b> and plays it back with a live level meter.</p>
+<p>For its first two and a half weeks, video was a <b>mesh</b>: every pair of players kept their own two-way WebRTC
+call. With eight people that is 28 calls, and every phone uploaded up to seven copies of itself. To keep that
+workable the pictures were squeezed hard: 320×240 at 5 frames a second, at most 90 kbit/s a call. Faces were
+recognisable, and that was about all.</p>
+<p>Now each browser keeps <b>one</b> connection, to <b>Cloudflare Realtime</b>'s video server (an <i>SFU</i>, a
+selective forwarding unit). It sends its own camera and microphone up once and pulls down everyone else's. Since a
+phone uploads one copy instead of seven, the picture could get much better: cameras are asked for 640×480 at 20
+frames a second, about 450 kbit/s. The camera is sent in two sizes at once (<b>simulcast</b>): the full picture, and
+a 320×240 one at 15 frames a second. The server forwards the big one when there are up to four other faces to show,
+and the small one when there are more or when someone's connection is struggling. All the numbers are "ideal"
+rather than strict, because a strict frame-rate limit made some MacBook cameras refuse to start in Safari.</p>
+<p>How does everyone know what to pull? The video server names each player's camera with a session id and track
+names, and those ride along with the ordinary game messages (each player's <code>sfu</code> field in the game
+state). When someone's camera turns on, everybody sees the new names and asks the server for them. The server's
+key never reaches a browser: every request goes through the small <b>Cloudflare Worker</b>, which adds the key and
+only answers the Game Night site and localhost.</p>
+<p>Nobody's face blinks out while something reconnects. A fresh pull of someone's camera only replaces the old one
+once it has a picture, and if a browser's whole connection to the server drops, it builds a new one in the
+background while the old pictures stay up. A picture that stops moving is pulled again; a phone coming back from
+another app sends its camera up afresh (the server forgets a camera that has been silent for 30 seconds); and if
+someone keeps failing to get your camera, their browser quietly asks yours, through the game, to send it again.</p>
+<p>A few things were learned the hard way during the move. Chrome refuses the whole simulcast setup if the packets
+are also marked as urgent at that same moment, so that has to come a step later. Turning a camera off must
+<i>park</i> its slot rather than stop it, because stopping the first slot takes the whole connection down with it.
+And the server sometimes reuses a parked slot for the next camera you pull, so the slot has to be switched back to
+receiving first.</p>
+<p>Faces are still sent as <b>VP8</b>, compressed in software, because H.264 uses a phone's video chip and many
+phones can only run a few of those at once. Camera audio uses the browser's echo cancellation, noise suppression
+and automatic gain. Settings has a volume slider for each person, done with the <b>Web Audio API</b> (each person's
+sound runs through its own gain node), a microphone picker, a microphone test that records four seconds with
+<b>MediaRecorder</b> and plays it back with a live level meter, and a <b>Video check</b> showing each face's frame
+rate, data rate and route, read from the browser's own WebRTC statistics.</p>
 </section>
 
 <section id="b-nat">
@@ -181,11 +207,14 @@ through its own gain node), a microphone picker, and a microphone test that reco
 servers (Metered's and Google's), which tell each browser its public address. Phones on cellular data are a
 different story: carriers put them behind a shared address that blocks incoming connections, so two such
 devices simply can't reach each other.</p>
-<p>The answer is a <b>TURN relay</b>, a server that passes the traffic through. Game Night uses
-<b>Metered</b>'s free tier (<code>ice.js</code>), offered four ways: plain UDP on port 80, TCP on 80, port 443,
-and TLS on 443 (<code>turns:</code>), which looks like ordinary web traffic and gets through even strict
-networks. Free public TURN servers that used to exist have all gone, which is how we found out. The relay login
-sits in the code on purpose: it can only relay traffic, and usage counts against the free monthly allowance.</p>
+<p>The answer is a <b>TURN relay</b>, a server that passes the traffic through. Reaching the video server
+usually works even from a phone, because the phone is the one reaching out, but strict networks still need the
+relay. Game Night uses <b>Cloudflare's TURN service</b>, offered over UDP, TCP and TLS on port 443
+(<code>turns:</code>), which looks like ordinary web traffic and gets through even strict networks. The Worker
+gives each browser a login that lasts a day, so nothing reusable sits in the code. The game messages between
+browsers use the same relay; if the Worker can't be reached they fall back to <b>Metered</b>'s free relay, which
+carried everything before. Free public TURN servers that used to exist have all gone, which is how we found
+out.</p>
 </section>
 
 <section id="b-lobbies">
@@ -324,7 +353,10 @@ more than a second and a half, the L parks at the top of the picture.</p>
 <tbody>
 <tr><td><b>PeerJS</b> 1.5.4 (MIT)</td><td>WebRTC connections and the public signaling server that introduces players</td><td>Copied into <code>js/vendor/</code></td></tr>
 <tr><td><b>PeerJS cloud server</b></td><td>Signaling: passes the first handshake between browsers</td><td>Service, free</td></tr>
-<tr><td><b>Metered TURN / STUN</b></td><td>Relays traffic for phones and strict networks</td><td>Service, free tier</td></tr>
+<tr><td><b>Cloudflare Realtime SFU</b></td><td>The video server that copies each camera to everyone</td><td>Service, free allowance (1,000 GB a month)</td></tr>
+<tr><td><b>Cloudflare TURN / STUN</b></td><td>Relays traffic for phones and strict networks</td><td>Service, logins from the Worker</td></tr>
+<tr><td><b>Cloudflare Workers</b></td><td>Runs the small Worker that holds the video server's key</td><td>Service, free plan; deployed with Wrangler</td></tr>
+<tr><td><b>Metered TURN</b></td><td>Fallback relay for game messages if the Worker can't be reached</td><td>Service, free tier</td></tr>
 <tr><td><b>Google STUN</b></td><td>Tells each browser its public address</td><td>Service, free</td></tr>
 <tr><td><b>EMQX public MQTT broker</b></td><td>Holds open-lobby notices for the start screen</td><td>Service, free; own client code</td></tr>
 <tr><td><b>Google Fonts</b></td><td>Atkinson Hyperlegible, Fredoka, Yellowtail, and a single zero from Inter</td><td>Stylesheet link</td></tr>
@@ -336,8 +368,8 @@ more than a second and a half, the L parks at the top of the picture.</p>
 <tr><td><b>GitHub Pages</b> + <b>Actions</b></td><td>Hosting, and deploying on every push to main</td><td>Service, free</td></tr>
 </tbody></table>
 <p>And the browser features doing the heavy lifting, all built in: WebRTC (data channels and video calls),
-<code>getUserMedia</code> (camera and microphone), Web Crypto (sign-ins), Web Audio (per-person volume),
-MediaRecorder (the microphone test), Canvas <code>captureStream</code> (blank video), WebSocket (MQTT), Pointer
+<code>getUserMedia</code> (camera and microphone), simulcast and WebRTC statistics, Web Crypto (sign-ins), Web Audio (per-person volume),
+MediaRecorder (the microphone test), Canvas <code>captureStream</code> (the fake test camera), WebSocket (MQTT), Pointer
 Events (dragging), <code>localStorage</code> and <code>sessionStorage</code>, ES modules, CSS grid, container
 queries and <code>color-mix()</code>.</p>
 </section>
@@ -351,6 +383,7 @@ queries and <code>color-mix()</code>.</p>
   turns caching off, so a refresh always shows the latest code.</li>
   <li><b>Node.js</b>: for one-off jobs like computing the scrambled sign-in keys, and for driving headless Chrome
   to take screenshots.</li>
+  <li><b>Wrangler</b>, Cloudflare's command-line tool, to run the Worker locally and deploy it.</li>
   <li><b>Chrome</b> and its developer tools, plus Safari on iPads and iPhones for the bugs only real devices show.</li>
   <li><b>Claude Code</b>, an AI coding assistant, as a pair programmer: the code was written in conversation with it,
   feature by feature, with each change tried out in a real browser before it shipped.</li>
@@ -366,13 +399,17 @@ from the console, and in the host's tab <code>JG.net.room</code> is the referee 
 game with computer players, play moves, and check the result directly.</p>
 <p>For things a normal browser window can't do on demand, headless Chrome is started with a fake camera and
 microphone (<code>--use-fake-device-for-media-stream</code>) and driven from Node over the Chrome DevTools
-Protocol.</p>
+Protocol. Video is tested that way with three to six "players" in one headless Chrome, each reading its own
+WebRTC statistics: frame size, frames a second and data rate for every face. Adding <code>&amp;relay</code> forces
+all video through the TURN relay, to see what a phone on cellular gets, and <code>&amp;worker=</code> points a page
+at a different Worker (on localhost it uses one running on the same computer).</p>
 </section>
 
 <section id="b-lessons">
 <h2>What we learned</h2>
 <ul>
   <li><b>Full snapshots beat clever updates.</b> They make reloads, late joiners and a disappearing host all the same easy case.</li>
+  <li><b>A mesh doesn't scale, even for a family.</b> Moving the webcams to a video server let each phone upload one copy instead of seven, and the pictures got four times sharper and four times smoother.</li>
   <li><b>Phones are the hard part of WebRTC.</b> Without a TURN relay, cellular players simply can't connect.</li>
   <li><b>Real devices find real bugs.</b> The iPad drag copy and the MacBook camera that refused to start were invisible on a desktop.</li>
   <li><b>No build step ages well.</b> There is nothing to upgrade and nothing to rebuild; open the file, change it, refresh.</li>

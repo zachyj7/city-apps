@@ -1,6 +1,7 @@
 // Game Night video helper: a tiny Cloudflare Worker that holds the Realtime secrets and passes the browser's
 // requests on to Cloudflare's SFU (the server that carries everyone's webcams) and TURN service.
-// The browser never sees a secret: it only talks to this Worker, and only from the Game Night site or localhost.
+// The browser never sees a secret: it only talks to this Worker, and only from the Game Night site
+// (games.thezachjensen.com, or its old address zachyj7.github.io) or localhost.
 //
 //   GET  /ice                          -> { iceServers: [...] }  short-lived TURN login (for video and game data)
 //   POST /sessions/new                 -> SFU: a new session (one per player's browser)
@@ -13,7 +14,7 @@
 // Secrets (wrangler secret put ..., or .dev.vars for `wrangler dev`): CF_APP_ID, CF_APP_SECRET, TURN_KEY_ID, TURN_KEY_TOKEN.
 
 const API = 'https://rtc.live.cloudflare.com/v1';
-const ALLOWED = [/^https:\/\/zachyj7\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
+const ALLOWED = [/^https:\/\/games\.thezachjensen\.com$/, /^https:\/\/zachyj7\.github\.io$/, /^http:\/\/localhost(:\d+)?$/, /^http:\/\/127\.0\.0\.1(:\d+)?$/];
 const ROUTES = [
   ['POST', /^\/sessions\/new$/, () => 'sessions/new'],
   ['POST', /^\/sessions\/([\w-]{1,128})\/tracks\/new$/, m => `sessions/${m[1]}/tracks/new`],
