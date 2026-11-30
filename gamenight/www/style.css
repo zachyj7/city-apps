@@ -271,6 +271,18 @@ header { padding-right: 10px; }
 .volrow .vname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .volrow b { text-align: right; font-size: .9em; font-variant-numeric: tabular-nums; }
 .volrow input[type=range] { width: 100%; height: 34px; accent-color: var(--gold); cursor: pointer; }
+.vidme { margin: 6px 0 4px; color: var(--soft); font-size: .9em; }
+.vidme .vwarn { display: block; color: #ffb020; margin-top: 2px; }
+.vidrow { padding: 6px 0; border-top: 1px solid var(--line); }
+.vidtop { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; min-height: 40px; }
+.vidtop .vname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vchip { padding: .2em .7em; border-radius: 999px; font-size: .85em; white-space: nowrap; }
+.vchip.good { background: #1f8f4e; color: #fff; }
+.vchip.warn { background: #ffb020; color: #2a1f00; }
+.vchip.bad { background: #d93a30; color: #fff; }
+.vchip.off { background: rgba(127,127,127,.25); color: inherit; }
+.viddet { display: flex; flex-direction: column; gap: 1px; color: var(--soft); font-size: .82em; font-variant-numeric: tabular-nums; }
+#vidCopy { margin-top: 8px; }
 .setactions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 14px; }
 .setactions .btn { width: 100%; min-height: 46px; font-size: .88em; padding: .3em .5em; }
 #closeAllBtn.armed { --b-top: #ffd0cc; --b-bot: #ffb4ae; --b-ink: #7a1008; animation: armed .6s ease-in-out infinite alternate; }

@@ -7,7 +7,7 @@
 // which matters when a call goes through the paid relay), the smallest playback buffer the
 // browser will keep, smooth motion before sharpness when the connection is weak, and the calls' packets marked
 // as urgent.
-const FPS = 5;
+export const FPS = 5;
 const CAM = {
   video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: FPS } },   // all 'ideal': a hard limit makes some cameras (MacBooks in Safari) refuse to start
   audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -67,6 +67,7 @@ export class Video {
       this.stale.delete(id);   // our answer carries what we send now
       this.watchCall(call);
       call.answer(this.outStream());
+      preferVP8(call.peerConnection);
     });
     this.onChange();
   }
@@ -122,6 +123,7 @@ export class Video {
     try { call = this.peer.call(id, this.outStream()); } catch (e) { return; }
     if (!call) return;
     call.out = true;
+    preferVP8(call.peerConnection);   // (before the offer is written, which happens a moment later)
     this.stale.delete(id);
     this.replace(id);
     this.watchCall(call);
@@ -132,6 +134,56 @@ export class Video {
     if (!this.peer || !this.peer.id || this.peer.destroyed || id === this.peer.id) return false;
     this.dial(id);
     return true;
+  }
+
+  // For Settings > Video check: how each call is doing, from the browser's own counters. Rates are worked out
+  // since the last time this was asked (so ask every couple of seconds).
+  async report() {
+    const out = [];
+    for (const [id, c] of this.calls) {
+      const pc = c.peerConnection, row = { peer: id, state: pc ? pc.connectionState : 'none', got: !!c.got };
+      if (pc) {
+        let st;
+        try { st = await pc.getStats(); } catch (e) { st = null; }
+        if (st) {
+          let o = null, i = null, pair = null;
+          const byId = new Map();
+          st.forEach(r => {
+            byId.set(r.id, r);
+            if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video') o = r;
+            if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video') i = r;
+            if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || r.selected)) pair = pair || r;
+          });
+          st.forEach(r => { if (r.type === 'transport' && r.selectedCandidatePairId) pair = byId.get(r.selectedCandidatePairId) || pair; });
+          const prev = c.rep || {}, now = performance.now(), dt = prev.t ? (now - prev.t) / 1000 : 0;
+          const rate = (v, k) => (dt && v != null && prev[k] != null ? Math.max(0, (v - prev[k]) / dt) : null);
+          if (o) {
+            row.outFps = rate(o.framesEncoded, 'fe');
+            row.outKbps = rate(o.bytesSent, 'bs') != null ? rate(o.bytesSent, 'bs') * 8 / 1000 : null;
+            row.outCodec = (byId.get(o.codecId) || {}).mimeType;
+            row.enc = o.encoderImplementation; row.hwEnc = o.powerEfficientEncoder;
+            row.limit = o.qualityLimitationReason;
+            row.size = o.frameWidth ? o.frameWidth + '×' + o.frameHeight : '';
+          }
+          if (i) {
+            row.inFps = rate(i.framesDecoded, 'fd');
+            row.inKbps = rate(i.bytesReceived, 'br') != null ? rate(i.bytesReceived, 'br') * 8 / 1000 : null;
+            row.inCodec = (byId.get(i.codecId) || {}).mimeType;
+            row.dec = i.decoderImplementation; row.hwDec = i.powerEfficientDecoder;
+            row.lost = i.packetsReceived ? Math.round(100 * (i.packetsLost || 0) / (i.packetsReceived + (i.packetsLost || 0))) : 0;
+            row.freezes = i.freezeCount;
+          }
+          if (pair) {
+            const loc = byId.get(pair.localCandidateId), rem = byId.get(pair.remoteCandidateId);
+            row.relay = !!((loc && loc.candidateType === 'relay') || (rem && rem.candidateType === 'relay'));
+            row.rtt = pair.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : null;
+          }
+          c.rep = { t: now, fe: o && o.framesEncoded, bs: o && o.bytesSent, fd: i && i.framesDecoded, br: i && i.bytesReceived };
+        }
+      }
+      out.push(row);
+    }
+    return out;
   }
 
   hangUpAll() {
@@ -304,6 +356,22 @@ export class Video {
     if (this.cam) for (const t of this.cam.getAudioTracks()) t.enabled = on;
   }
   hasMic() { return !!(this.cam && this.cam.getAudioTracks().length); }
+}
+
+// Faces are sent as VP8 where both sides can: it is compressed in software, which any device manages at this
+// size and frame rate. H.264 (what Safari and iPhones pick by default) uses the device's video chip, and many
+// can only run a few of those at once: past about four calls, pictures froze or went black.
+function preferVP8(pc) {
+  try {
+    const caps = RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
+    if (!pc || !caps || !pc.getTransceivers) return;
+    const isVP8 = c => /\/vp8$/i.test(c.mimeType);
+    const order = [...caps.codecs.filter(isVP8), ...caps.codecs.filter(c => !isVP8(c))];
+    for (const t of pc.getTransceivers()) {
+      const kind = (t.receiver && t.receiver.track && t.receiver.track.kind) || (t.sender && t.sender.track && t.sender.track.kind);
+      if (kind === 'video' && t.setCodecPreferences) t.setCodecPreferences(order);
+    }
+  } catch (e) { /* the browser's own choice, then */ }
 }
 
 function alive(call) {

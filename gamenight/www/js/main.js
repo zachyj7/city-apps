@@ -1,7 +1,7 @@
 // Game Night: what each player sees and touches. Everyone meets in the lobby, the host picks a game
 // (Number Tiles, Blackjack or Color Clash), and the faces stay around the table whatever is being played.
 import { Net } from './net.js';
-import { Video } from './video.js';
+import { Video, FPS } from './video.js';
 import { initHelp } from './help.js';
 import { initStats } from './stats.js';
 import { Jukebox } from './jukebox.js';
@@ -2258,10 +2258,66 @@ $('#volList').addEventListener('input', e => {
 });
 function showSettings(open) {
   if (open) { renderVolumes(true); help.render(); listMics(); }
+  clearInterval(A.vidT); A.vidT = 0;
+  if (open) { renderVidCheck(); A.vidT = setInterval(renderVidCheck, 2000); }
   $('#settings').hidden = !open;
   $('#setBtn').setAttribute('aria-expanded', open);
   $('#setBtn').classList.toggle('on', open);
 }
+/* ---------------- Settings: Video check ----------------
+   How the video call with each person is doing, as this device sees it: their picture arriving here, yours
+   going to them, and whether the browser says it is held back by this device or by the connection. "Copy
+   report" puts it all on the clipboard, to paste into a message. */
+const kb = v => (v == null ? '–' : Math.round(v) + ' kbit/s');
+const fp = v => (v == null ? '–' : (v < 9.95 ? v.toFixed(1) : Math.round(v)) + ' fps');
+const codec = (c, impl, hw) => (c ? c.replace(/^video\//, '') + (impl ? ` (${impl}${hw ? ', video chip' : ''})` : '') : '');
+function vidStatus(p, r) {
+  if (!r || r.state === 'none' || r.state === 'new' || (r.state === 'connecting' && !r.got)) return ['bad', 'Not connected'];
+  if (r.state === 'failed' || r.state === 'closed') return ['bad', 'Connection lost'];
+  if (r.state === 'disconnected') return ['warn', 'Reconnecting'];
+  if (!p.cam) return ['off', 'Camera off'];
+  if (r.inFps == null) return ['off', 'Checking…'];
+  if (r.inFps < 0.5) return ['bad', 'Frozen'];
+  if (r.inFps < FPS * 0.6 || r.lost > 5) return ['warn', 'Struggling'];
+  return ['good', 'Good'];
+}
+async function renderVidCheck() {
+  const box = $('#vidList');
+  if (!box || $('#settings').hidden) return;
+  const rows = await A.video.report();
+  const people = A.S ? A.S.players.filter(p => p.on && !p.cpu && p.pid !== pid && p.peer) : [];
+  const byPeer = new Map(rows.map(r => [r.peer, r]));
+  const limits = new Set(rows.map(r => r.limit).filter(l => l && l !== 'none'));
+  const camTrack = A.camOn && A.video.cam && A.video.cam.getVideoTracks()[0];
+  const cs = camTrack && camTrack.getSettings ? camTrack.getSettings() : {};
+  const mine = `<p class="vidme">${A.camOn ? `Your camera: ${cs.width || '?'}×${cs.height || '?'}, sending to ${rows.length} ${rows.length === 1 ? 'person' : 'people'}` : 'Your camera is off'}`
+    + (limits.has('cpu') ? `<b class="vwarn">This device is too busy to send smoothly</b>` : '')
+    + (limits.has('bandwidth') ? `<b class="vwarn">Your connection is too slow to send smoothly</b>` : '') + '</p>';
+  A.vidRows = { rows, people: people.map(p => ({ name: p.name, peer: p.peer, cam: !!p.cam })), cam: cs };
+  box.innerHTML = mine + (people.length ? people.map(p => {
+    const r = byPeer.get(p.peer), [k, label] = vidStatus(p, r);
+    const detail = r ? [
+      p.cam ? `Their picture: ${fp(r.inFps)} · ${kb(r.inKbps)}${r.inCodec ? ' · ' + codec(r.inCodec, r.dec, r.hwDec) : ''}${r.lost ? ` · ${r.lost}% lost` : ''}` : '',
+      A.camOn ? `Yours to them: ${fp(r.outFps)} · ${kb(r.outKbps)}${r.outCodec ? ' · ' + codec(r.outCodec, r.enc, r.hwEnc) : ''}` : '',
+      [r.relay == null ? '' : r.relay ? 'Through the relay' : 'Direct', r.rtt != null ? `${r.rtt} ms delay` : ''].filter(Boolean).join(' · '),
+    ].filter(Boolean).map(t => `<span>${esc(t)}</span>`).join('') : '';
+    return `<div class="vidrow"><div class="vidtop"><span class="vname">${esc(p.name)}</span><b class="vchip ${k}">${label}</b>
+      <button class="iconbtn" data-act="redial" data-pid="${esc(p.pid)}" aria-label="Reconnect video with ${esc(p.name)}" title="Reconnect video">${ic('reset')}</button></div>
+      <div class="viddet">${detail}</div></div>`;
+  }).join('') : '<p class="fieldhint">No one else is here yet.</p>');
+}
+$('#vidCopy').addEventListener('click', () => {
+  const d = A.vidRows || { rows: [], people: [] };
+  const lines = [`Game Night video check, ${new Date().toLocaleString()}`, navigator.userAgent, `My camera: ${A.camOn ? `${d.cam.width}x${d.cam.height} @ ${d.cam.frameRate ? Math.round(d.cam.frameRate) : '?'} fps` : 'off'}`];
+  for (const p of d.people) {
+    const r = d.rows.find(x => x.peer === p.peer);
+    if (!r) { lines.push(`${p.name}: no call`); continue; }
+    lines.push(`${p.name}: ${r.state}${p.cam ? '' : ' (camera off)'} | in ${fp(r.inFps)} ${kb(r.inKbps)} ${r.inCodec || ''} ${r.dec || ''}${r.hwDec ? ' hw' : ''} lost ${r.lost || 0}% freezes ${r.freezes || 0} | out ${fp(r.outFps)} ${kb(r.outKbps)} ${r.outCodec || ''} ${r.enc || ''}${r.hwEnc ? ' hw' : ''} ${r.size || ''} limit ${r.limit || '-'} | ${r.relay ? 'relay' : 'direct'} ${r.rtt != null ? r.rtt + 'ms' : ''}`);
+  }
+  const text = lines.join('\n');
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => toast('Video report copied. Paste it into a message.'), () => toast('Could not copy here.'));
+});
+
 /* ---------------- Settings: which microphone, and a test ----------------
    The test records a few seconds and plays it back, with a level bar, so you can hear whether it works. */
 async function listMics() {
