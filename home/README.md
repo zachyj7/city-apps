@@ -1,6 +1,6 @@
 # City Apps home page
 
-The website at https://zachyj7.github.io/city-apps/ : a home page listing every game, and one page per game
+The website at https://games.thezachjensen.com/ : a home page listing every game, and one page per game
 (`www/games/<game>/`) with a description and a built-in player. The games themselves stay at their own
 addresses (`/clockrate/`, `/hourfall/`, `/bigmoney/`, `/gamenight/`), so saves and old links keep working.
 
@@ -24,5 +24,13 @@ The game pages point at the games one folder up, so preview the assembled site: 
 this one (as the workflow does) and serve the folder, e.g. `python -m http.server 8160`.
 
 Screenshots were taken with headless Chrome:
-`chrome --headless=new --hide-scrollbars --window-size=1280,800 --virtual-time-budget=10000 --screenshot=img/<game>.png https://zachyj7.github.io/city-apps/<game>/`
+`chrome --headless=new --hide-scrollbars --window-size=1280,800 --virtual-time-budget=10000 --screenshot=img/<game>.png https://games.thezachjensen.com/<game>/`
 (430x860 for Clock Rate).
+
+## Address and saves
+
+The site is at https://games.thezachjensen.com/ (a CNAME record `games` -> `zachyj7.github.io` in the
+thezachjensen.com Route 53 zone, plus the custom domain set in the repository's Pages settings). The old
+https://zachyj7.github.io/city-apps/ addresses redirect there. Browsers keep saves per address, so `www/migrate.js`
+(added to every page by the workflow) fetches each device's old saves once, through `migrate.html` in the
+`zachyj7/zachyj7.github.io` repository. Keep both for as long as old saves may matter.

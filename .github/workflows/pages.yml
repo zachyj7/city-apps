@@ -39,6 +39,12 @@ jobs:
             mkdir -p _site/$old
             printf %s "<!doctype html><meta charset=utf-8><title>Game Night</title><script>location.replace('../gamenight/'+location.search)</script><a href=../gamenight/>This is now Game Night</a>" > _site/$old/index.html
           done
+          # The site moved from zachyj7.github.io/city-apps/ to games.thezachjensen.com. migrate.js (from home/www)
+          # brings each device's saves across on its first visit, so it goes first in every page's <head>.
+          for f in _site/index.html _site/games/*/index.html _site/clockrate/index.html _site/hourfall/index.html _site/bigmoney/index.html _site/gamenight/index.html; do
+            grep -q '<head>' "$f" || { echo "no <head> in $f"; exit 1; }
+            sed -i '0,/<head>/s##<head><script src="/migrate.js"></script>#' "$f"
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
