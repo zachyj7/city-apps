@@ -24,11 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # Each game has its own folder: /clockrate/, /hourfall/, /bigmoney/, /gamenight/. Nothing is served at the site root.
+      # The City Apps home page (home/www) is the site root, with a page per game at /games/<game>/.
+      # Each game itself has its own folder: /clockrate/, /hourfall/, /bigmoney/, /gamenight/.
       # Game Night's older addresses send people (and their invite links) on to /gamenight/.
       - name: Assemble site
         run: |
           mkdir _site
+          cp -r home/www/. _site/
           cp -r clockrate/www _site/clockrate
           cp -r hourfall/www _site/hourfall
           cp -r bigmoney/www _site/bigmoney

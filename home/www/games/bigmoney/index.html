@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Big Money · City Apps</title>
+<meta name="description" content="Big Money is a 3D online casino you walk around in with friends: slots, blackjack, Texas Hold'em, a shooting range and fishing. Play money only.">
+<meta property="og:title" content="Big Money · City Apps">
+<meta property="og:image" content="../../img/bigmoney.png">
+<meta name="theme-color" content="#3a0a19">
+<link rel="icon" href="../../img/bigmoney.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css">
+<script type="module" src="../../play.js"></script>
+</head>
+<body style="--accent:#ffc94a;--deep:#3a0a19">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../../"><img src="../../img/logo.svg" alt="" width="30" height="30">City Apps</a>
+    <nav aria-label="Games">
+      <a href="../gamenight/">Game Night</a>
+      <a href="../hourfall/">Hourfall</a>
+      <a href="../bigmoney/" aria-current="page">Big Money</a>
+      <a href="../clockrate/">Clock Rate</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="ghero">
+    <div class="wrap">
+      <div>
+        <img class="icon" src="../../img/bigmoney.svg" alt="" width="72" height="72">
+        <h1>Big Money</h1>
+        <p class="tagline">A 3D casino you walk around in with your friends. Play money only.</p>
+        <div class="tags"><span>Online multiplayer</span><span>3D</span><span>Chat</span><span>Play money</span></div>
+        <div class="actions">
+          <a class="btn" href="../../bigmoney/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Play Big Money</a>
+          <a class="btn ghost" href="#play">Play on this page</a>
+        </div>
+      </div>
+      <img class="shot" src="../../img/bigmoney.png" alt="The Big Money title screen" width="1280" height="800">
+    </div>
+  </section>
+
+  <section class="player wrap" id="play">
+    <h2>Play</h2>
+    <div class="stage" data-src="../../bigmoney/" data-title="Big Money">
+      <div class="poster" style="background-image:url(../../img/bigmoney.png)"><button class="btn" type="button">Enter the casino</button></div>
+    </div>
+    <div class="stagebar">
+      <button type="button" data-act="restart">Reload</button>
+      <button type="button" data-act="full">Full screen</button>
+      <a href="../../bigmoney/">Open on its own page</a>
+    </div>
+    <p class="note">Nothing here costs or pays real money. Your chips, clothes and upgrades are saved in this browser.</p>
+  </section>
+
+  <section class="about wrap">
+    <div>
+      <h2>About</h2>
+      <p>Pick a name, walk in, and spend your chips however you like. Everyone in the same room sees each other, sits at the same tables and chats.</p>
+      <ul>
+        <li><strong>Slots</strong>: 20 machines and five bet sizes.</li>
+        <li><strong>Blackjack</strong>: two tables ($10 and $100 minimum), five seats each, shared with whoever is in the room.</li>
+        <li><strong>Texas Hold'em</strong>: two no-limit tables. House players fill empty seats and leave as friends sit down.</li>
+        <li><strong>The bar</strong>: drinks with timed perks, champagne confetti, and a round for the house.</li>
+        <li><strong>Style Shop</strong>: outfits, hats, eyewear, chains, capes and wings that other players can see.</li>
+        <li><strong>Quickscope Range</strong>: a first-person rifle, pop-up targets and 45-second scored rounds that pay out.</li>
+        <li><strong>Fishing</strong>: cast, hook and fight the line, with a 20-step upgrade tree and a 16-fish log.</li>
+        <li><strong>Cashier</strong>: a daily bonus, and a top-up if you go broke.</li>
+      </ul>
+    </div>
+    <aside>
+      <h3>Playing together</h3>
+      <p>Type the same room name on the title screen, or share the room link from the ☰ menu. The default room, "lobby", is open to everyone.</p>
+      <h3>Controls</h3>
+      <ul>
+        <li>Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the on-screen stick</li>
+        <li>Look: drag</li>
+        <li>Use things: <kbd>E</kbd> or the gold button</li>
+        <li>Chat: <kbd>Enter</kbd></li>
+      </ul>
+    </aside>
+  </section>
+
+  <section class="more wrap">
+    <h2>More games</h2>
+    <div class="row">
+      <a href="../gamenight/"><img src="../../img/gamenight.svg" alt=""><span>Game Night<small>Family games with webcams</small></span></a>
+      <a href="../hourfall/"><img src="../../img/hourfall.svg" alt=""><span>Hourfall<small>Open-world RPG</small></span></a>
+      <a href="../clockrate/"><img src="../../img/clockrate.svg" alt=""><span>Clock Rate<small>Daily speedruns</small></span></a>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><a href="../../">City Apps</a><span>Free to play. No ads, no real money.</span></div></footer>
+</body>
+</html>

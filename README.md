@@ -2,6 +2,8 @@
 
 One repository, one folder per game. Each game is served from its own folder on GitHub Pages.
 
+The home page, with a page per game, is `home/` and is served at the site root: https://zachyj7.github.io/city-apps/
+
 | Game | Folder | Live at |
 | --- | --- | --- |
 | Clock Rate | `clockrate/` | https://zachyj7.github.io/city-apps/clockrate/ |
