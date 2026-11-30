@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hourfall · City Apps</title>
+<meta name="description" content="Hourfall is an open-world RPG you play in your browser. The sun stopped nine days ago; you carry the only thing still keeping time.">
+<meta property="og:title" content="Hourfall · City Apps">
+<meta property="og:image" content="../../img/hourfall.png">
+<meta name="theme-color" content="#1b1838">
+<link rel="icon" href="../../img/hourfall.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css">
+<script type="module" src="../../play.js"></script>
+</head>
+<body style="--accent:#ff8a4c;--deep:#1b1838">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../../"><img src="../../img/logo.svg" alt="" width="30" height="30">City Apps</a>
+    <nav aria-label="Games">
+      <a href="../gamenight/">Game Night</a>
+      <a href="../hourfall/" aria-current="page">Hourfall</a>
+      <a href="../bigmoney/">Big Money</a>
+      <a href="../clockrate/">Clock Rate</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="ghero">
+    <div class="wrap">
+      <div>
+        <img class="icon" src="../../img/hourfall.svg" alt="" width="72" height="72">
+        <h1>Hourfall</h1>
+        <p class="tagline">The sun stopped nine days ago. You carry the only thing still keeping time.</p>
+        <div class="tags"><span>Single player</span><span>Open world</span><span>3D</span><span>Saves automatically</span></div>
+        <div class="actions">
+          <a class="btn" href="../../hourfall/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Play Hourfall</a>
+          <a class="btn ghost" href="#play">Play on this page</a>
+        </div>
+      </div>
+      <img class="shot" src="../../img/hourfall.png" alt="The Hourfall title screen" width="1280" height="800">
+    </div>
+  </section>
+
+  <section class="player wrap" id="play">
+    <h2>Play</h2>
+    <div class="stage" data-src="../../hourfall/" data-title="Hourfall">
+      <div class="poster" style="background-image:url(../../img/hourfall.png)"><button class="btn" type="button">Start Hourfall</button></div>
+    </div>
+    <div class="stagebar">
+      <button type="button" data-act="restart">Reload</button>
+      <button type="button" data-act="full">Full screen</button>
+      <a href="../../hourfall/">Open on its own page</a>
+    </div>
+    <p class="note">Your progress is saved in this browser. On a phone, add the game to your home screen for full screen.</p>
+  </section>
+
+  <section class="about wrap">
+    <div>
+      <h2>About</h2>
+      <p>Hourfall is an open-world RPG across a continent about 7 km wide, streamed in as you travel. Start in the castle city of Highmark and work your way through ten regions, each harder than the last, from the gentle Dawnmere Vale to the Glass Wastes, the frozen Frostspine, the sky-city over Galeheath and the depths of the Cinderdeep.</p>
+      <ul>
+        <li><strong>Ring combat</strong>: strike when the marker is in the zone, parry and riposte, land three centre hits for a Finisher. Glyphs, gadgets, skills and legendary items change how the ring plays.</li>
+        <li><strong>A full story</strong> through all nine countries, with three endings, side quests, Lost Minutes to find, journal pages and Time Rifts.</li>
+        <li><strong>Cities to explore</strong>: an arena, a casino, a forge, a bounty hall, a surf trial, the Crucible, a pearl exchange and a stylist.</li>
+        <li><strong>Get around</strong> on foot, on a mount, or by glider.</li>
+      </ul>
+    </div>
+    <aside>
+      <h3>Controls</h3>
+      <ul>
+        <li>Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or left thumb</li>
+        <li>Look: drag</li>
+        <li>Jump and glide: <kbd>Space</kbd></li>
+        <li>Ride: <kbd>H</kbd></li>
+        <li>Fight: tap, click or <kbd>Space</kbd></li>
+      </ul>
+      <h3>What you need</h3>
+      <p>A phone, tablet or computer with a recent browser. A computer gives the smoothest ride.</p>
+    </aside>
+  </section>
+
+  <section class="more wrap">
+    <h2>More games</h2>
+    <div class="row">
+      <a href="../gamenight/"><img src="../../img/gamenight.svg" alt=""><span>Game Night<small>Family games with webcams</small></span></a>
+      <a href="../bigmoney/"><img src="../../img/bigmoney.svg" alt=""><span>Big Money<small>3D online casino</small></span></a>
+      <a href="../clockrate/"><img src="../../img/clockrate.svg" alt=""><span>Clock Rate<small>Daily speedruns</small></span></a>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><a href="../../">City Apps</a><span>Free to play. No ads, no real money.</span></div></footer>
+</body>
+</html>

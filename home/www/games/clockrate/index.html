@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clock Rate · City Apps</title>
+<meta name="description" content="Clock Rate: five speedrun skill games, one official run a day. Race your friends to see who is fastest.">
+<meta property="og:title" content="Clock Rate · City Apps">
+<meta property="og:image" content="../../img/clockrate.png">
+<meta name="theme-color" content="#0F2A2E">
+<link rel="icon" href="../../img/clockrate.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css">
+<script type="module" src="../../play.js"></script>
+</head>
+<body style="--accent:#2ec4a6;--deep:#0F2A2E">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../../"><img src="../../img/logo.svg" alt="" width="30" height="30">City Apps</a>
+    <nav aria-label="Games">
+      <a href="../gamenight/">Game Night</a>
+      <a href="../hourfall/">Hourfall</a>
+      <a href="../bigmoney/">Big Money</a>
+      <a href="../clockrate/" aria-current="page">Clock Rate</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="ghero">
+    <div class="wrap">
+      <div>
+        <img class="icon" src="../../img/clockrate.svg" alt="" width="72" height="72">
+        <h1>Clock Rate</h1>
+        <p class="tagline">Five speedrun games. One run a day. Who is the fastest?</p>
+        <div class="tags"><span>Daily challenge</span><span>Friends leaderboard</span><span>Phone-first</span></div>
+        <div class="actions">
+          <a class="btn" href="../../clockrate/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Play Clock Rate</a>
+          <a class="btn ghost" href="#play">Play on this page</a>
+        </div>
+      </div>
+      <img class="shot phone" src="../../img/clockrate.png" alt="The Clock Rate home screen" width="430" height="860">
+    </div>
+  </section>
+
+  <section class="player wrap" id="play">
+    <h2>Play</h2>
+    <div class="stage phone" data-src="../../clockrate/" data-title="Clock Rate">
+      <div class="poster" style="background-image:url(../../img/clockrate.png)"><button class="btn" type="button">Start Clock Rate</button></div>
+    </div>
+    <div class="stagebar">
+      <button type="button" data-act="restart">Reload</button>
+      <a href="../../clockrate/">Open on its own page</a>
+    </div>
+  </section>
+
+  <section class="about wrap">
+    <div>
+      <h2>About</h2>
+      <p>Clock Rate is five quick skill games, each exactly ten levels long. The courses never change, so you can learn every level and shave your route down. The clock starts on your first tap and never pauses; mistakes cost time, never the run.</p>
+      <ul>
+        <li><strong>Pivot</strong> (timing): tap when the dot is inside the zone.</li>
+        <li><strong>Count</strong> (search): tap the numbers in order.</li>
+        <li><strong>Recall</strong> (memory): memorize the lit tiles, then tap them back.</li>
+        <li><strong>Hop</strong> (touch): hold to charge a jump and let go to land on the next platform.</li>
+        <li><strong>Slide</strong> (route finding): swipe to slide the dot until it hits something, and stop it on the ring.</li>
+      </ul>
+    </div>
+    <aside>
+      <h3>The daily rules</h3>
+      <ul>
+        <li>One official run per game, every day.</li>
+        <li>One retry a day, for any one game.</li>
+        <li>The Gauntlet: all five back to back, once a day, no retries.</li>
+        <li>Rank tiers from Bronze to Legend.</li>
+      </ul>
+      <h3>Racing friends</h3>
+      <p>Send a friend your invite link (or friend code) from the app. Once you've added each other, your times show up side by side every day.</p>
+    </aside>
+  </section>
+
+  <section class="more wrap">
+    <h2>More games</h2>
+    <div class="row">
+      <a href="../gamenight/"><img src="../../img/gamenight.svg" alt=""><span>Game Night<small>Family games with webcams</small></span></a>
+      <a href="../hourfall/"><img src="../../img/hourfall.svg" alt=""><span>Hourfall<small>Open-world RPG</small></span></a>
+      <a href="../bigmoney/"><img src="../../img/bigmoney.svg" alt=""><span>Big Money<small>3D online casino</small></span></a>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><a href="../../">City Apps</a><span>Free to play. No ads, no real money.</span></div></footer>
+</body>
+</html>
