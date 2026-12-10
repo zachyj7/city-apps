@@ -12,6 +12,7 @@
 // the table can't learn anyone's password. KEYS holds a SHA-256 of each key, so the values in this file can't
 // be sent as a sign-in either. Make a new KEYS value with: node gamenight/scripts/signin-key.mjs <user> <password>
 // It keeps casual visitors out; it is not strong security (a host could replay a key it saw, within Game Night).
+import { cleanBoardW, BOARD_W_MIN, BOARD_W_MAX } from './rules.js';
 const SALT = 'gamenight-signin-v2', ROUNDS = 200000;
 const KEYS = {
   helper: 'da0f6987b60ea56efabb25661d124d4143f8ebb51f3e26e24bf1d5cd15c42e34',   // bigz
@@ -77,7 +78,8 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     const people = cred && A.S ? A.S.players.filter(p => p.on && !p.cpu && p.pid !== pid) : [];
     const statsOn = !(A.S && A.S.statsOff);
     const sharing = sharingAll;
-    const key = cred ? cred.role + '|' + statsOn + '|' + sharing + '|' + people.map(p => [p.pid, p.name, p.cam, p.mic].join(',')).join('|') : 'out';
+    const bw = cleanBoardW(A.S && A.S.bw);
+    const key = cred ? cred.role + '|' + statsOn + '|' + sharing + '|' + bw + '|' + people.map(p => [p.pid, p.name, p.cam, p.mic].join(',')).join('|') : 'out';
     if (key === boxKey) return;
     boxKey = key;
     if (!cred) {
@@ -102,12 +104,21 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
         : '<span class="helpnone">Nobody else is at the table yet.</span>'}</div>
       <div class="helpshare"><button type="button" class="btn ${sharing ? 'on' : ''}" data-help="share">${ic(sharing ? 'stop' : 'users')}${sharing ? 'Stop sharing my game' : 'Share my game with everyone'}</button></div>
       <label class="setrow helpstats"><span class="setlabel">${ic('trophy')}Statistics and coach for everyone</span>
-        <input type="checkbox" class="switch" id="helpStats" ${statsOn ? 'checked' : ''}></label>`;
+        <input type="checkbox" class="switch" id="helpStats" ${statsOn ? 'checked' : ''}></label>
+      <label class="setrow helpwidth"><span class="setlabel">${ic('fit')}Number Tiles table: <b id="helpBwVal">${bw}</b> tiles wide</span>
+        <input type="range" id="helpBw" min="${BOARD_W_MIN}" max="${BOARD_W_MAX}" step="1" value="${bw}" aria-label="How many tiles wide the Number Tiles table is, for everyone"></label>`;
   }
 
   // The helper can lock the Statistics and coach page for the whole table (and open it again).
   // The referee checks the sign-in too.
+  // The helper sets how many tiles wide the Number Tiles table is, for everyone (the referee checks the sign-in).
+  // The number follows the slider as it moves; the table changes when it is let go.
+  box.addEventListener('input', e => { if (e.target.id === 'helpBw') { const v = $('#helpBwVal'); if (v) v.textContent = e.target.value; } });
   box.addEventListener('change', e => {
+    if (e.target.id === 'helpBw' && cred && cred.role === 'helper') {
+      send({ t: 'boardw', n: +e.target.value, key: cred.key });
+      return toast(`The table is now ${e.target.value} tiles wide for everyone.`);
+    }
     if (e.target.id !== 'helpStats' || !cred) return;
     send({ t: 'statslock', off: !e.target.checked, key: cred.key });
     toast(e.target.checked ? 'Statistics and coach are open to everyone again.' : 'Statistics and coach are now locked for everyone.');

@@ -1,7 +1,7 @@
 // The referee. It runs in one player's browser (the host) and holds the true game.
 // Every change is sent to everyone as one full snapshot, so if the host leaves, whoever takes over
 // carries on from their last snapshot.
-import { makePool, checkTurn, isMJ, DEAL, groupsOf, tidyPos, layoutPos, packPos, pickValue } from './rules.js';
+import { makePool, checkTurn, isMJ, DEAL, groupsOf, tidyPos, layoutPos, packPos, pickValue, cleanBoardW, setBoardW } from './rules.js';
 import { aiTurn } from './ai.js';
 import { roleOf } from './help.js';
 import { GAMES, cfgFor, COLORS, STAT_PROFILES, RPS_ID, okColor, cleanRec } from './games.js';
@@ -95,6 +95,7 @@ export class Room {
 
   push() {
     this.fixHost();
+    setBoardW(this.s.bw);   // (the table's width, for the computer players' moves too)
     this.s.v++;
     this.s.at = Date.now();
     const m = { t: 'state', s: this.s };
@@ -393,6 +394,24 @@ export class Room {
         this.note(off ? 'Statistics and coach were locked' : 'Statistics and coach were opened again');
         this.push();
       });
+      return;
+    }
+
+    // The helper changes how many tiles wide the Number Tiles table is, for everyone, any time (even mid-game).
+    // The sign-in is checked here; once a key has passed it is remembered, so dragging the slider back and
+    // forth isn't held up. Tiles already beyond a narrower edge stay put (the table stretches to show them).
+    if (m.t === 'boardw') {
+      const n = cleanBoardW(m.n);
+      if (n !== m.n || !p.on) return;
+      const apply = () => {
+        if (this.closed || this.s !== s || s.bw === n) return;
+        s.bw = n; setBoardW(n);
+        this.note(`The table is now ${n} tiles wide`);
+        this.push();
+      };
+      this.helperKeys = this.helperKeys || new Set();
+      if (this.helperKeys.has(m.key)) return apply();
+      roleOf(m.key).then(role => { if (role === 'helper') { this.helperKeys.add(m.key); apply(); } });
       return;
     }
 

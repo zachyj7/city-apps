@@ -970,6 +970,8 @@ body.moving #controls { display: none; }
 #shareMine .ic { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin-right: .45em; }
 #shareMine .btn { min-height: 34px; padding: 0 1em; font-size: .9em; flex: none; }
 #helpBox .helpstats { margin-top: 10px; padding-bottom: 0; border-top: 1px solid var(--line); border-bottom: 0; }
+#helpBox .helpwidth { flex-direction: column; align-items: stretch; gap: 6px; padding-bottom: 0; border-bottom: 0; }
+#helpBox .helpwidth input[type=range] { width: 100%; height: 30px; accent-color: var(--gold); }
 #statsBtn:disabled { opacity: .5; cursor: not-allowed; }
 
 #helpBanner {

@@ -7,7 +7,7 @@ import { initStats } from './stats.js';
 import { Jukebox } from './jukebox.js';
 import { LMarks, Crowns } from './lmark.js';
 import { showBlog } from './blog.js';
-import { tile, analyze, openingPoints, checkTurn, groupsOf, tidyPos, autoSplit, COLOR_NAMES, OPEN_POINTS, BOARD_W, BIG_TILE } from './rules.js';
+import { tile, analyze, openingPoints, checkTurn, groupsOf, tidyPos, autoSplit, COLOR_NAMES, OPEN_POINTS, BOARD_W, BIG_TILE, setBoardW } from './rules.js';
 import { GAMES, GAME_IDS, COLORS, cfgFor, winsOf, BOARD_GAMES, PROFILES, GUEST, STAT_PROFILES, isHex } from './games.js';
 import { allRecs, mergeRecs, lifeWins, lifeTable } from './lifetime.js';
 import { watchLobbies, lobbyNotice } from './lobbies.js';
@@ -218,6 +218,7 @@ const isHost = () => !!(A.S && A.S.host === pid);
 function setState(S) {
   const was = A.S;
   A.S = S;
+  setBoardW(S.bw);   // how many tiles wide the table is (Big Z can change it, for everyone)
   saveSnap(S);
   const m = me();
   // The referee gives everyone their own color: if the one I asked for was taken, I get another.

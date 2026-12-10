@@ -287,7 +287,9 @@ phone layout (one strip of faces across the top) went too: every screen now has 
 same day brought a big pop-up in your rack colour when your Number Tiles turn starts, picked at random from
 "Your Turn!", "Play a Tile!", "Hey. Your Turn Bud.", "You're Up!" and "Your Move!", never the same one twice in a row.
 And tiles moved together now keep the spaces between them both ways: two separate sets of three carried from the
-rack used to close up into one row of six and land on the table as a single set; now they land as two.</p>
+rack used to close up into one row of six and land on the table as a single set; now they land as two.
+The width is no longer fixed in the code: it lives in the game state, and Big Z has a slider in Settings (13 to 40
+tiles) to change it for everyone, even mid-game. The referee checks the sign-in before it changes anything.</p>
 </section>
 
 <section id="b-look">
