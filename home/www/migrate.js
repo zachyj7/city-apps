@@ -12,6 +12,12 @@
   try {
     if (localStorage.getItem(DONE)) return;
     var h = location.hash;
+    // Only take saves back from a trip this tab started: otherwise any link with this tag could plant saves
+    // on someone's first visit. (sessionStorage is per tab, and the bridge page can't set it here.)
+    if (h.indexOf(TAG) === 0 && !sessionStorage.getItem(TRIP)) {
+      history.replaceState(null, '', location.pathname + location.search);
+      h = '';
+    }
     if (h.indexOf(TAG) === 0) {
       var data = JSON.parse(decodeURIComponent(h.slice(TAG.length)));
       for (var k in data) if (Object.prototype.hasOwnProperty.call(data, k) && typeof data[k] === 'string') localStorage.setItem(k, data[k]);
