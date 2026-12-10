@@ -3,7 +3,7 @@
 // carries on from their last snapshot.
 import { makePool, checkTurn, isMJ, DEAL, groupsOf, tidyPos, layoutPos, packPos, pickValue } from './rules.js';
 import { aiTurn } from './ai.js';
-import { check } from './help.js';
+import { roleOf } from './help.js';
 import { GAMES, cfgFor, COLORS, STAT_PROFILES, RPS_ID, okColor, cleanRec } from './games.js';
 import { BJ } from './bj.js';
 import { UNO } from './uno.js';
@@ -336,7 +336,7 @@ export class Room {
       s.ls = s.ls || {};
       if (!m.on) { if (s.ls[p.pid]) { delete s.ls[p.pid]; this.push(); } return; }
       if (s.ls[p.pid]) return;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         if (role !== 'josh' || this.closed || this.s !== s) return;
         s.ls[p.pid] = 1;
         this.push();
@@ -383,7 +383,7 @@ export class Room {
     if (m.t === 'statslock') {
       if (this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
       this.checking = true;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         this.checking = false; this.lastCheck = Date.now();
         if (role !== 'helper' || this.closed || this.s !== s) return;
         const off = !!m.off;
@@ -402,7 +402,7 @@ export class Room {
       if (!m.on) { if (!p.share) return; p.share = false; this.note(`${p.name} stopped sharing their screen`); return this.push(); }
       if (p.share || this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
       this.checking = true;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         this.checking = false; this.lastCheck = Date.now();
         if (role !== 'helper' || this.closed || this.s !== s || !p.on) return;
         for (const q of s.players) q.share = q === p;

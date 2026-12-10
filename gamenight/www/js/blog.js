@@ -182,7 +182,9 @@ rather than strict, because a strict frame-rate limit made some MacBook cameras 
 names, and those ride along with the ordinary game messages (each player's <code>sfu</code> field in the game
 state). When someone's camera turns on, everybody sees the new names and asks the server for them. The server's
 key never reaches a browser: every request goes through the small <b>Cloudflare Worker</b>, which adds the key and
-only answers the Game Night site and localhost.</p>
+only answers the Game Night site and localhost. Since a script can pretend to be any site, the Worker also uses
+Cloudflare's <b>rate limiting</b> to give each internet address a budget (20 relay logins and 600 video-server
+calls a minute, far more than a family table needs), so nobody can run up the bill (added 9 December 2026).</p>
 <p>Nobody's face blinks out while something reconnects. A fresh pull of someone's camera only replaces the old one
 once it has a picture, and if a browser's whole connection to the server drops, it builds a new one in the
 background while the old pictures stay up. A picture that stops moving is pulled again; a phone coming back from
@@ -211,7 +213,7 @@ devices simply can't reach each other.</p>
 usually works even from a phone, because the phone is the one reaching out, but strict networks still need the
 relay. Game Night uses <b>Cloudflare's TURN service</b>, offered over UDP, TCP and TLS on port 443
 (<code>turns:</code>), which looks like ordinary web traffic and gets through even strict networks. The Worker
-gives each browser a login that lasts a day, so nothing reusable sits in the code. The game messages between
+gives each browser a login that lasts 8 hours (a day until 9 December 2026), so nothing reusable sits in the code. The game messages between
 browsers use the same relay; if the Worker can't be reached they fall back to <b>Metered</b>'s free relay, which
 carried everything before. Free public TURN servers that used to exist have all gone, which is how we found
 out.</p>
@@ -304,11 +306,14 @@ they carried over through both renames), each tab's rack layout, and the latest 
 <h2>Sign-ins and the helper</h2>
 <p>A few family members have sign-ins that unlock extras: the helper's tools, a peek, a hide-my-tiles switch,
 numbered rack slots, this blog, and an L. There are no accounts and no server to check passwords, so each
-sign-in is checked in the browser against a scrambled copy: the name and password are run through
-<b>PBKDF2</b> with SHA-256 and 200,000 rounds using the browser's built-in <b>Web Crypto API</b>, and only the
-results are in the code. Where a sign-in changes something for everybody (locking the coach, sharing a screen,
-Josh's L), the referee repeats the check before it acts. It keeps casual visitors out; it is honestly not
-bank-grade security, and it isn't meant to be.</p>
+sign-in is checked in the browser: the name and password are run through <b>PBKDF2</b> with SHA-256 and
+200,000 rounds using the browser's built-in <b>Web Crypto API</b>, which turns them into a sign-in key. The code
+holds only a SHA-256 of each key, so nothing in it can be used to sign in. Where a sign-in changes something for
+everybody (locking the coach, sharing a screen, Josh's L), the message carries the key and the referee checks
+it before it acts. It keeps casual visitors out; it is honestly not bank-grade security, and it isn't meant to be.</p>
+<p><i>Changed 9 December 2026:</i> a security check found that those messages used to carry the password
+itself, so whoever was hosting the table could have read it. Now only the key travels, and the password never
+leaves the device it was typed on.</p>
 <p>The <b>helper</b> can look at another player's screen to sort out a problem. That player's browser sends a
 picture of its page as HTML (never the real screen), with their tiles and cards blanked out, split into
 12,000-character pieces to fit through a data channel. With the player's permission the helper can also take
@@ -411,6 +416,7 @@ at a different Worker (on localhost it uses one running on the same computer).</
   <li><b>Full snapshots beat clever updates.</b> They make reloads, late joiners and a disappearing host all the same easy case.</li>
   <li><b>A mesh doesn't scale, even for a family.</b> Moving the webcams to a video server let each phone upload one copy instead of seven, and the pictures got four times sharper and four times smoother.</li>
   <li><b>Phones are the hard part of WebRTC.</b> Without a TURN relay, cellular players simply can't connect.</li>
+  <li><b>Never send a password where someone else's browser can see it.</b> In a game where the referee is a player's browser, anything in a message can be read by that player; send proof of a sign-in, not the sign-in itself.</li>
   <li><b>Real devices find real bugs.</b> The iPad drag copy and the MacBook camera that refused to start were invisible on a desktop.</li>
   <li><b>No build step ages well.</b> There is nothing to upgrade and nothing to rebuild; open the file, change it, refresh.</li>
   <li><b>Design for the person, not the average.</b> Big tiles, shapes on colors and few words on screen made it easier for everyone, not only the people who needed it.</li>

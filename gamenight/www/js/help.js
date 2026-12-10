@@ -7,17 +7,19 @@
 // the game's buttons and board, their whispers and rock paper scissors, and leaving or closing the table. The
 // player's own browser decides what is allowed, and Stop ends control too.
 //
-// The sign-in is checked in each browser against a scrambled copy of the username and password, so the
-// plain text is not in this file. It keeps casual visitors out; it is not strong security.
-// (The salt keeps the game's old name on purpose: changing it would stop the existing sign-in working.)
-const SALT = 'familytiles-helper-v1', ROUNDS = 200000;
+// Signing in turns the username and password into a sign-in key (PBKDF2, slow on purpose), and only that key
+// ever leaves this browser: messages that need a sign-in carry it as `key`, never the password, so whoever hosts
+// the table can't learn anyone's password. KEYS holds a SHA-256 of each key, so the values in this file can't
+// be sent as a sign-in either. Make a new KEYS value with: node gamenight/scripts/signin-key.mjs <user> <password>
+// It keeps casual visitors out; it is not strong security (a host could replay a key it saw, within Game Night).
+const SALT = 'gamenight-signin-v2', ROUNDS = 200000;
 const KEYS = {
-  helper: 'ed5ea437a688e4ea739c93fd156211d6e1b537c4ca62320fa177fa8faeb98969',   // bigz
-  audrey: '29303579c0590945af16498dfeac97aba6a8b80efbf769ef44266679b4ff1083',   // a quick peek at Gabe's tiles
-  nina: '373df60bd0af11848da28e28ad17e3b403340f46d897bf4b8139e0b55772e099',     // a switch that hides her own tiles
-  matt: '5031be3cadc5b1d8042af8720094eb980790dc8298353a7445e9946ae77b9363',     // a switch that numbers the rack's slots
-  gabe: 'a832fe0353608fd749080fb83fed845746ea8145eca628cd82f277138557979d',     // the "how it was built" blog, from Settings
-  josh: '4cfe319f97040fd1e8841e29e93d07a829cb28a3e9fd2222073c154fc7976142',     // a big L over someone's forehead
+  helper: 'da0f6987b60ea56efabb25661d124d4143f8ebb51f3e26e24bf1d5cd15c42e34',   // bigz
+  audrey: 'f1be3251c3359baa696871b931684d60fb45243d0e66549baae85eeb38ebb347',   // a quick peek at Gabe's tiles
+  nina: '419e76a9ab9d347d5df3b4995ca153602cba815681f2adb64f1f4b400c6046e6',     // a switch that hides her own tiles
+  matt: 'e69123cec9fb34f53520e3fcba537cdc91256b020d4c5c53a1ed8cd7812e6756',     // a switch that numbers the rack's slots
+  gabe: 'b2b4877ebbc839094115168f387757d34ac94354c87b60b27db68f60ce567850',     // the "how it was built" blog, from Settings
+  josh: 'b56b7e169b47350303a01cf82270742f4b4aaaf817a863a2c4cf293c868974f6',     // a big L over someone's forehead
 };
 const ROLE_NAMES = { helper: 'Big Z', audrey: 'Audrey', nina: 'Nina', matt: 'Matt', gabe: 'Gabe', josh: 'Josh' };
 const SIGNIN_KEY = 'jg-signin';   // the sign-in, kept for this tab so a reload doesn't sign you out
@@ -29,13 +31,23 @@ const DROP_MS = 20000;      // and is forgotten after this long without it
 // closing the table. (During a game, the middle of the screen is blocked too: see allowed().)
 const BLOCKED = '#rack, #hand, #board, #pickBoard, #controls, .tile, .pc, .cc, .dm, #rpsBox, #wBox, #wNote, #seatMenu, .seat, #helpBanner, #viewer, #closeAllBtn, #endBtn, #leaveBtn, [data-act=leave], #helpBox';
 
-// Which login this is ('helper', 'audrey', 'nina', 'matt', 'gabe', 'josh'), or null. (The referee uses it too, for the coach switch.)
-export async function check(u, p) {
+const hexOf = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+
+// The sign-in key for a username and password (only ever worked out in the signing-in person's browser).
+export async function signinKey(u, p) {
   try {
     const enc = new TextEncoder();
     const k = await crypto.subtle.importKey('raw', enc.encode(String(u).trim().toLowerCase() + '\n' + String(p)), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ROUNDS }, k, 256);
-    const hex = [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+    return hexOf(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ROUNDS }, k, 256));
+  } catch (e) { return null; }
+}
+
+// Which login a sign-in key is ('helper', 'audrey', 'nina', 'matt', 'gabe', 'josh'), or null.
+// The referee uses it too, for messages it checks (coach switch, screen sharing, Josh's L).
+export async function roleOf(k) {
+  try {
+    if (typeof k !== 'string' || !/^[0-9a-f]{64}$/.test(k)) return null;
+    const hex = hexOf(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k)));
     return Object.keys(KEYS).find(r => KEYS[r] === hex) || null;
   } catch (e) { return null; }
 }
@@ -52,7 +64,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
   const relay = (to, m) => send({ t: 'relay', to, m });
   const nameOf = id => { const p = A.S && A.S.players.find(q => q.pid === id); return p ? p.name : 'Someone'; };
 
-  let cred = null;                 // { u, p, role } once signed in
+  let cred = null;                 // { key, role } once signed in (the password itself is not kept)
   let viewing = null;              // the screen I am looking at: { pid, name, parts, got }
   const watchers = new Map();      // people looking at my screen: pid -> { tok, at }
   const errors = [];
@@ -97,7 +109,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
   // The referee checks the sign-in too.
   box.addEventListener('change', e => {
     if (e.target.id !== 'helpStats' || !cred) return;
-    send({ t: 'statslock', off: !e.target.checked, u: cred.u, p: cred.p });
+    send({ t: 'statslock', off: !e.target.checked, key: cred.key });
     toast(e.target.checked ? 'Statistics and coach are open to everyone again.' : 'Statistics and coach are now locked for everyone.');
   });
 
@@ -106,14 +118,15 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     const u = $('#helpUser').value, p = $('#helpPass').value;
     const btn = box.querySelector('button[type=submit]');
     btn.disabled = true;
-    const role = await check(u, p);
+    const key = await signinKey(u, p);
+    const role = await roleOf(key);
     btn.disabled = false;
     if (!role) { $('#helpPass').value = ''; return toast('That username or password is not right.'); }
-    signedIn({ u, p, role });
+    signedIn({ key, role });
   });
   function signedIn(c) {
     cred = c;
-    try { if (c) sessionStorage.setItem(SIGNIN_KEY, JSON.stringify({ u: c.u, p: c.p })); else sessionStorage.removeItem(SIGNIN_KEY); } catch (e) { /* private window */ }
+    try { if (c) sessionStorage.setItem(SIGNIN_KEY, JSON.stringify({ key: c.key })); else sessionStorage.removeItem(SIGNIN_KEY); } catch (e) { /* private window */ }
     boxKey = null; renderBox();
     if (hooks.onRole) hooks.onRole(c ? c.role : null);
   }
@@ -121,9 +134,9 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
   (async () => {
     let c = null;
     try { c = JSON.parse(sessionStorage.getItem(SIGNIN_KEY)); } catch (e) { /* none */ }
-    if (!c || !c.u) return;
-    const role = await check(c.u, c.p);
-    if (role && !cred) signedIn({ u: c.u, p: c.p, role });
+    if (!c || !c.key) { try { if (c) sessionStorage.removeItem(SIGNIN_KEY); } catch (e) { /* none */ } return; }   // an older sign-in kept the password: drop it
+    const role = await roleOf(c.key);
+    if (role && !cred) signedIn({ key: c.key, role });
   })();
   box.addEventListener('click', e => {
     const v = e.target.closest('[data-view]');
@@ -132,7 +145,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     const h = e.target.closest('[data-hush]');
     if (h && cred && cred.role === 'helper') {
       const on = h.dataset.on === '1';   // their microphone is on now: mute it
-      relay(h.dataset.hush, { k: 'hush', mute: on, u: cred.u, p: cred.p });
+      relay(h.dataset.hush, { k: 'hush', mute: on, key: cred.key });
       h.disabled = true;   // until their device answers (the list redraws when their microphone changes)
       setTimeout(() => { h.disabled = false; }, 4000);
       return;
@@ -143,18 +156,18 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
   /* ---------------- Big Z muting someone; Audrey's peek ----------------
      Both are asked of the other person's own browser, which checks the sign-in itself before doing anything. */
   async function onHush(from, m) {
-    if ((await check(m.u, m.p)) !== 'helper') return;
+    if ((await roleOf(m.key)) !== 'helper') return;
     if (hooks.setMic) hooks.setMic(!m.mute, nameOf(from));
   }
   let peekAsk = null;   // { pid, at } while waiting for a peek to come back
   function peek(to) {
     if (!cred || cred.role !== 'audrey') return false;
     peekAsk = { pid: to, at: Date.now() };
-    relay(to, { k: 'peek', u: cred.u, p: cred.p });
+    relay(to, { k: 'peek', key: cred.key });
     return true;
   }
   async function onPeek(from, m) {
-    if ((await check(m.u, m.p)) !== 'audrey') return;
+    if ((await roleOf(m.key)) !== 'audrey') return;
     const hand = hooks.myHand ? hooks.myHand() : null;
     relay(from, { k: 'peekans', ...(hand || { none: 1 }) });
   }
@@ -177,7 +190,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     boxKey = null; renderBox(); renderShare();
     toast('Everyone can see your game now. Your tiles stay hidden.');
   }
-  function askShare() { shareAsk = Date.now(); shareTries++; send({ t: 'share', on: true, u: cred.u, p: cred.p }); }
+  function askShare() { shareAsk = Date.now(); shareTries++; send({ t: 'share', on: true, key: cred.key }); }
   function stopShare() {
     if (!sharingAll) return;
     sharingAll = false;
@@ -368,7 +381,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     wrap.hidden = true;
     note(`Asking ${viewing.name}'s device…`);
     viewer.hidden = false;
-    const ask = () => viewing && relay(viewing.pid, { k: 'watch', u: cred.u, p: cred.p });
+    const ask = () => viewing && relay(viewing.pid, { k: 'watch', key: cred.key });
     ask();
     keepT = setInterval(ask, KEEP_MS);
     waitT = setTimeout(() => { if (viewing && !last) note(`No answer from ${viewing.name}'s device. They may need to refresh the page to get the latest version.`); }, 9000);
@@ -578,13 +591,13 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
 
   let checking = false, lastCheck = 0;
   async function onWatch(from, m) {
-    const tok = String(m.u) + '\n' + String(m.p);
+    const tok = String(m.key);
     const w = watchers.get(from);
     if (w && w.tok === tok) { w.at = Date.now(); return; }
     // One sign-in check at a time, and not in quick succession, so nobody can sit there guessing.
     if (checking || Date.now() - lastCheck < 2000) return;
     checking = true;
-    const ok = (await check(m.u, m.p)) === 'helper';
+    const ok = (await roleOf(m.key)) === 'helper';
     checking = false; lastCheck = Date.now();
     if (!ok) return relay(from, { k: 'deny' });
     watchers.set(from, { tok, at: Date.now() });
@@ -647,7 +660,7 @@ export function initHelp({ A, pid, send, toast, esc, ic, hooks = {} }) {
     leave() { closeViewer(true); watchers.clear(); sync(); stopShare(); renderShare(); },
     render: renderBox,
     role: () => (cred ? cred.role : null),
-    cred: () => (cred ? { u: cred.u, p: cred.p } : null),   // for messages the referee checks the sign-in on
+    cred: () => (cred ? { key: cred.key } : null),   // for messages the referee checks the sign-in on
     peek,
   };
 }

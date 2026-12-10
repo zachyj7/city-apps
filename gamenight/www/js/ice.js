@@ -24,7 +24,7 @@ const METERED = [
 ];
 
 let cached = null;
-// The TURN login lasts a day; ask again every few hours.
+// The TURN login lasts 8 hours; ask again every 4.
 export function iceServers() {
   if (!cached || Date.now() > cached.until) {
     const c = { until: Date.now() + 4 * 3600e3 };

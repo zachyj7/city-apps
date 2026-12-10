@@ -38,12 +38,17 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
     const path = new URL(req.url).pathname.replace(/\/+$/, '');
+    // The Origin check above only stops other web pages: a script can send any Origin it likes. So each address
+    // also gets a budget (wrangler.toml), far above what a family table uses, to keep the bill from being run up.
+    const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+    const limiter = path === '/ice' ? env.ICE_LIMIT : env.SFU_LIMIT;
+    if (limiter && !(await limiter.limit({ key: ip })).success) return json({ error: 'slow down' }, 429);
 
     if (req.method === 'GET' && path === '/ice') {
       const r = await fetch(`${API}/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${env.TURN_KEY_TOKEN}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ttl: 86400 }),
+        body: JSON.stringify({ ttl: 8 * 3600 }),   // long enough for an evening; the page asks again every 4 hours
       });
       if (!r.ok) return json({ error: 'turn', status: r.status }, 502);
       const d = await r.json();
