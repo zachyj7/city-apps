@@ -3,7 +3,7 @@
 // carries on from their last snapshot.
 import { makePool, checkTurn, isMJ, DEAL, groupsOf, tidyPos, layoutPos, packPos, pickValue } from './rules.js';
 import { aiTurn } from './ai.js';
-import { check } from './help.js';
+import { roleOf } from './help.js';
 import { GAMES, cfgFor, COLORS, STAT_PROFILES, RPS_ID, okColor, cleanRec } from './games.js';
 import { BJ } from './bj.js';
 import { UNO } from './uno.js';
@@ -258,7 +258,7 @@ export class Room {
         if (s.phase === 'lobby') this.note(`${clean(m.name)} sat down`);
         else this.note(`${clean(m.name)} is watching`);
       }
-      p.name = clean(m.name); p.prof = STAT_PROFILES.includes(m.prof) ? m.prof : null; p.rc = this.freeColor(cleanColor(m.rc), p.pid); p.peer = m.peer; p.cam = !!m.cam; p.mic = !!m.mic; p.on = true; p.share = false;
+      p.name = clean(m.name); p.prof = STAT_PROFILES.includes(m.prof) ? m.prof : null; p.rc = this.freeColor(cleanColor(m.rc), p.pid); p.peer = m.peer; p.cam = !!m.cam; p.mic = !!m.mic; p.sfu = cleanSfu(m.sfu); p.on = true; p.share = false;
       return this.push();
     }
     const p = c.pid && this.player(c.pid);
@@ -272,7 +272,7 @@ export class Room {
       return this.push();
     }
 
-    if (m.t === 'cam') { p.cam = !!m.cam; p.mic = !!m.mic; return this.push(); }
+    if (m.t === 'cam') { p.cam = !!m.cam; p.mic = !!m.mic; p.sfu = cleanSfu(m.sfu); return this.push(); }
     if (m.t === 'rc') {
       const want = cleanColor(m.rc);
       if (this.freeColor(want, p.pid) === want) p.rc = want;   // otherwise someone else has it
@@ -336,7 +336,7 @@ export class Room {
       s.ls = s.ls || {};
       if (!m.on) { if (s.ls[p.pid]) { delete s.ls[p.pid]; this.push(); } return; }
       if (s.ls[p.pid]) return;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         if (role !== 'josh' || this.closed || this.s !== s) return;
         s.ls[p.pid] = 1;
         this.push();
@@ -383,7 +383,7 @@ export class Room {
     if (m.t === 'statslock') {
       if (this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
       this.checking = true;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         this.checking = false; this.lastCheck = Date.now();
         if (role !== 'helper' || this.closed || this.s !== s) return;
         const off = !!m.off;
@@ -402,7 +402,7 @@ export class Room {
       if (!m.on) { if (!p.share) return; p.share = false; this.note(`${p.name} stopped sharing their screen`); return this.push(); }
       if (p.share || this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
       this.checking = true;
-      check(m.u, m.p).then(role => {
+      roleOf(m.key).then(role => {
         this.checking = false; this.lastCheck = Date.now();
         if (role !== 'helper' || this.closed || this.s !== s || !p.on) return;
         for (const q of s.players) q.share = q === p;
@@ -784,6 +784,11 @@ function spreadOut(n) {
 }
 
 function cleanColor(c) { c = typeof c === 'string' ? c.toLowerCase() : c; return okColor(c) ? c : 'yellow'; }
+// Where a player's camera and mic are on the video server (Cloudflare SFU): their session and track names.
+function cleanSfu(x) {
+  const ok = v => typeof v === 'string' && /^[\w-]{1,128}$/.test(v);
+  return x && ok(x.s) && (ok(x.v) || ok(x.a)) ? { s: x.s, v: ok(x.v) ? x.v : '', a: ok(x.a) ? x.a : '' } : null;
+}
 function clean(n) { return String(n || 'Player').replace(/[<>&"]/g, '').trim().slice(0, 18) || 'Player'; }
 
 // A table position sent by a player: { tileId: [x, y] } with sensible numbers only.

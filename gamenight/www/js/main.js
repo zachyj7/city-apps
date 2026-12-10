@@ -159,14 +159,17 @@ function start(name, code) {
   $('#tableName').textContent = code;
   applyZoom();
   A.grid = loadGrid();
-  if (!A.video) { A.video = new Video(() => renderSeats()); A.video.init(); A.video.micId = store.get('micdev', '') || ''; }
+  if (!A.video) { A.video = new Video(() => renderSeats(), () => send(camMsg()), (peer, key) => {
+    const q = A.S && A.S.players.find(x => x.peer === peer);
+    if (q) send({ t: 'relay', to: q.pid, m: { k: 'vidagain', key } });
+  }); A.video.init(); A.video.micId = store.get('micdev', '') || ''; }
   A.net = new Net(code, {
     onStatus: s => { A.status = s; renderStatus(); },
     onOpen: () => { laySent = ''; hello(); send({ t: 'ledger', recs: allRecs() }); },
     onMsg: m => {
       if (m.t === 'state') setState(m.s);
       else if (m.t === 'nope') { toast(m.why); beep(220, 0.25); }
-      else if (m.t === 'relay') help.rx(m.from, m.m);
+      else if (m.t === 'relay') { if (m.m && m.m.k === 'vidagain') A.video.nudged(String(m.m.key)); else help.rx(m.from, m.m); }
       else if (m.t === 'hand') onHand(m);
       else if (m.t === 'rps') onRps(m);
       else if (m.t === 'whisper') onWhisper(m);
@@ -197,8 +200,10 @@ function snapshot() { return A.S || loadSnap(); }
 
 function hello() {
   const snap = snapshot();
-  A.net.send({ t: 'hello', pid, name: A.name, prof: A.prof, rc: A.rc, snap: snap && snap.round ? snap : null, peer: A.net.peer && A.net.peer.id, cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic() });
+  A.net.send({ t: 'hello', pid, name: A.name, prof: A.prof, rc: A.rc, snap: snap && snap.round ? snap : null, peer: A.net.peer && A.net.peer.id, cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic(), sfu: A.video.pubInfo() });
 }
+// Our camera and mic as the others need to know them (on/off, and where to pull them from on the video server).
+function camMsg() { return { t: 'cam', cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic(), sfu: A.video.pubInfo() }; }
 function send(m) { A.net && A.net.send(m); }
 
 /* ---------------- state ---------------- */
@@ -281,7 +286,7 @@ function setState(S) {
   A.lastPlayed = pk;
   if (A.hand && (A.hand.ending || A.hand.turnNo !== S.turnNo)) A.hand = null;
   const others = S.players.filter(p => p.on && p.peer && p.pid !== pid);
-  A.video.sync(others.map(p => p.peer), others.filter(p => p.cam).map(p => p.peer));
+  A.video.sync(others.map(p => p.peer), others.filter(p => p.cam).map(p => p.peer), Object.fromEntries(others.map(p => [p.peer, p.sfu])));
   flip(null, renderAll);
   help.state();
   // Statistics and coach are for Number Tiles only.
@@ -2216,14 +2221,14 @@ async function toggleCam() {
       return;
     }
   }
-  send({ t: 'cam', cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic() });
+  send(camMsg());
   renderStatus(); renderSeats();
 }
 
 function toggleMic() {
   A.micOn = !A.micOn;
   A.video.setMic(A.micOn);
-  send({ t: 'cam', cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic() });
+  send(camMsg());
   renderStatus();
 }
 
@@ -2339,7 +2344,7 @@ $('#micSel').addEventListener('change', async e => {
   if (!A.camOn) { A.video.micId = id; $('#micMsg').textContent = 'This microphone will be used when your camera is on.'; return; }
   try {
     await A.video.useMic(id, A.micOn);
-    send({ t: 'cam', cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic() });
+    send(camMsg());
     renderStatus();
     $('#micMsg').textContent = 'Switched. Everyone hears this microphone now.';
   } catch (er) { $('#micMsg').textContent = micError(er); }
@@ -2780,7 +2785,7 @@ const help = initHelp({ A, pid, send, toast, esc, ic, hooks: {
     if (!A.camOn || !A.video || A.micOn === on) return;
     A.micOn = on;
     A.video.setMic(on);
-    send({ t: 'cam', cam: A.camOn, mic: A.camOn && A.micOn && A.video.hasMic() });
+    send(camMsg());
     renderStatus();
     toast(on ? `${by} turned your microphone back on.` : `${by} muted your microphone. Tap Unmute to talk again.`, 5000);
   },

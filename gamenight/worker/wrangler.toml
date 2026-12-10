@@ -1,0 +1,16 @@
+name = "gamenight-video"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# Per-address limits, so a script that fakes the Origin header can't run up the Cloudflare bill
+# (the Origin check in worker.js only stops other web pages). namespace_id is any number unique to this account.
+[[ratelimits]]
+name = "ICE_LIMIT"
+namespace_id = "2701"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "SFU_LIMIT"
+namespace_id = "2702"
+simple = { limit = 600, period = 60 }

@@ -260,17 +260,55 @@ Mexican Train rules (from the RNK Gaming sheet) with the family's house rules.
 No server of our own: the public PeerJS broker introduces the players, and the first person at a table
 hosts the referee in their browser (`js/room.js`; Blackjack is `js/bj.js`, Color Clash `js/uno.js`, and what they
 look like is `js/cardview.js` and `games.css`; the game list and settings are `js/games.js`). Every change is sent to everyone as a full snapshot, so if the
-host leaves or reloads, someone else takes over without losing the game. Video is a direct two-way call
-between every pair of players (`js/video.js`).
+host leaves or reloads, someone else takes over without losing the game.
 
-Some home or phone networks block direct connections. Without a relay (TURN) server, a player on such a
-network may not be able to connect or may not see video.
+Video goes through Cloudflare Realtime (an SFU: a video server that copies each camera to everyone who wants it).
+Each browser keeps one connection to it, sends its camera and mic up once, as two layers (640×480 at up to 20 fps
+and 320×240), and pulls down everyone else's (`js/video.js`). Each player's session and track names on the
+server travel with the game messages (`p.sfu`), and that is how everyone knows what to pull. The secret for the
+SFU lives in a small Cloudflare Worker (`worker/`), not in the page. The Worker also hands out short-lived logins
+for Cloudflare's TURN relay, which phones on cellular need (`js/ice.js`; game messages fall back to the old
+Metered relay if the Worker can't be reached). Cost: the first 1,000 GB a month of SFU and TURN traffic are free.
+
+## The video Worker
+
+`worker/worker.js` passes the browser's calls on to the SFU and TURN service, with the secrets added. It only
+answers pages on `https://games.thezachjensen.com` (and the old `https://zachyj7.github.io`) and `localhost`.
+A script can fake that Origin, so each internet address also gets a budget (`[[ratelimits]]` in `wrangler.toml`:
+20 TURN logins and 600 video-server calls a minute), and TURN logins last 8 hours. It needs four values from the Cloudflare
+dashboard (Realtime): the SFU app's **App ID** and **App Secret**, and a TURN key's **Token ID** and **API Token**.
+
+Put the Worker online (once, and again whenever `worker/worker.js` changes):
+
+    cd gamenight/worker
+    npm install
+    npx wrangler login                 # opens the browser: allow it
+    npx wrangler secret put CF_APP_ID          # paste each value when asked
+    npx wrangler secret put CF_APP_SECRET
+    npx wrangler secret put TURN_KEY_ID
+    npx wrangler secret put TURN_KEY_TOKEN
+    npx wrangler deploy
+
+`deploy` prints the Worker's address (`https://gamenight-video.<your-subdomain>.workers.dev`). Put it in
+`DEPLOYED` at the top of `www/js/ice.js`, then publish the site. To check it, turn a camera on in two
+browsers at the same table and look at Settings > Video check (each face should say Good).
+
+To change a secret later, run `npx wrangler secret put <NAME>` again (no redeploy needed). To stop it all,
+`npx wrangler delete`, or delete the SFU app or TURN key in the dashboard.
 
 ## Test locally
 
     python gamenight/scripts/serve.py      # http://localhost:8151
 
 Open two tabs with the same `?room=` code. Add `&fakecam` to use a moving test picture instead of a real
-camera. `window.JG` holds the game state for poking at from the console.
+camera.
+
+To test video locally, put the four values in `worker/.dev.vars` (git ignores it; see the names in that file) and
+run the Worker next to the game:
+
+    cd gamenight/worker && npx wrangler dev --port 8787
+
+On localhost the game uses `http://localhost:8787` (or `?worker=<url>` to point it at another). Add `&relay` to
+send video only through the TURN relay, as a phone on cellular would. `window.JG` holds the game state for poking at from the console.
 
 Saved settings on each device start with `jg-`; ones saved by Family Tiles (`ft-`) are copied over the first time.
