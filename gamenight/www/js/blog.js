@@ -189,7 +189,15 @@ calls a minute, far more than a family table needs), so nobody can run up the bi
 once it has a picture, and if a browser's whole connection to the server drops, it builds a new one in the
 background while the old pictures stay up. A picture that stops moving is pulled again; a phone coming back from
 another app sends its camera up afresh (the server forgets a camera that has been silent for 30 seconds); and if
-someone keeps failing to get your camera, their browser quietly asks yours, through the game, to send it again.</p>
+someone keeps failing to get your camera, their browser quietly asks yours, through the game, to send it again.
+Three more cases were closed on 10 December 2026. An old connection now stays open for as long as a face on
+screen still comes through it (up to two minutes), where before it was cut after 25 seconds, which on a slow phone
+network could leave a face black until the new one arrived. An iPhone <i>pauses</i> its camera, rather than
+stopping it, for a phone call or another app; if it stays paused for 4 seconds while Game Night is on screen, the
+camera is started again, with the microphone left on or muted as it was. And a connection that never gets through
+at all is replaced after 15 seconds instead of waiting for the browser to give up, which Safari can take a long
+time to do (each time in a row it waits longer, up to a minute, so a network that can't reach the server isn't
+asked over and over).</p>
 <p>A few things were learned the hard way during the move. Chrome refuses the whole simulcast setup if the packets
 are also marked as urgent at that same moment, so that has to come a step later. Turning a camera off must
 <i>park</i> its slot rather than stop it, because stopping the first slot takes the whole connection down with it.

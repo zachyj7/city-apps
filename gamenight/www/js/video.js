@@ -51,7 +51,8 @@ export class Video {
     this.micId = '';            // the microphone chosen in Settings ('' = the device's default)
     this.peer = null;           // our PeerJS peer: we are on a table while it is set
     this.conn = null;           // { pc, sid, lost, dead }: our connection to the server
-    this.oldConn = null;        // the one before, kept running until the new one has pictures
+    this.oldConns = new Set();  // the ones before, each kept running until nothing on screen comes through it
+    this.stuck = 0;             // connections in a row that never got through (see sync)
     this.q = Promise.resolve(); // server calls, one at a time (the server needs each answered before the next)
     this.pub = null;            // { conn, sid, v, a, tv, ta }: our camera and mic on the server
     this.pulls = new Map();     // peer id -> the newest pull of their camera { key, info, conn, ts, stream, got }
@@ -109,8 +110,9 @@ export class Video {
     const pc = new RTCPeerConnection({ iceServers: ice, bundlePolicy: 'max-bundle', iceTransportPolicy: relayOnly() ? 'relay' : 'all' });
     let sid;
     try { sid = (await api('POST', '/sessions/new')).sessionId; } catch (e) { pc.close(); throw e; }
-    const conn = { pc, sid, lost: 0, dead: false };
+    const conn = { pc, sid, lost: 0, dead: false, born: Date.now(), up: false };
     pc.addEventListener('connectionstatechange', () => {
+      if (pc.connectionState === 'connected' && !conn.up) { conn.up = true; if (this.conn === conn) this.stuck = 0; }
       if (pc.connectionState === 'failed' && this.conn === conn) this.heal();
       this.onChange();
     });
@@ -124,9 +126,17 @@ export class Video {
     const c = this.conn;
     if (!c || c.dead) return;
     c.dead = true;
-    if (this.oldConn && this.oldConn !== c) try { this.oldConn.pc.close(); } catch (e) { /* ignore */ }
-    this.oldConn = c;
-    setTimeout(() => { if (this.oldConn === c) { this.oldConn = null; try { c.pc.close(); } catch (e) { /* ignore */ } } }, 25000);
+    // Keep it while a face on screen still comes through it (on a slow network the new pulls can take a while):
+    // the face stays as it is rather than going black. Closed once nothing uses it, and after 2 minutes at most.
+    this.oldConns.add(c);
+    const giveUp = Date.now() + 120000;
+    const later = () => setTimeout(() => {
+      if (!this.oldConns.has(c)) return;
+      if (Date.now() < giveUp && [...this.shown.values()].some(p => p.conn === c)) return later();
+      this.oldConns.delete(c);
+      try { c.pc.close(); } catch (e) { /* ignore */ }
+    }, 15000);
+    later();
     for (const [id, p] of [...this.pulls]) if (p.conn === c) { clearTimeout(p.timer); this.pulls.delete(id); }
     if (this.pub && this.pub.conn === c) { this.pub = null; if (this.cam && this.peer) this.op(() => this.publishNow()); }
     if (this.peer) this.sync();
@@ -273,13 +283,13 @@ export class Video {
     p.timer = setTimeout(() => { if (!p.got && this.pulls.get(id) === p) { this.pulls.delete(id); this.closePull(p); } }, 20000);
   }
 
-  // Once nothing on screen comes through the old connection any more, close it.
+  // Once nothing on screen comes through an old connection any more, close it.
   retireOldConn() {
-    const c = this.oldConn;
-    if (!c) return;
-    for (const p of this.shown.values()) if (p.conn === c) return;
-    this.oldConn = null;
-    try { c.pc.close(); } catch (e) { /* ignore */ }
+    for (const c of [...this.oldConns]) {
+      if ([...this.shown.values()].some(p => p.conn === c)) continue;
+      this.oldConns.delete(c);
+      try { c.pc.close(); } catch (e) { /* ignore */ }
+    }
   }
 
   closePull(p) {
@@ -316,7 +326,13 @@ export class Video {
     if (c && !c.dead) {
       const st = c.pc.connectionState;
       if (st === 'disconnected') c.lost = c.lost || now; else c.lost = 0;
+      // One that never got through at all (some browsers, Safari most of all, take a long time to call it failed):
+      // a new one after 15 s, waiting longer each time in a row it happens (up to a minute), so a network that
+      // can't reach the server at all isn't asked over and over.
+      const wait = 15000 * Math.min(4, 2 ** this.stuck);
+      const stuck = !c.up && (st === 'new' || st === 'connecting') && c.pc.getTransceivers().length && now - c.born > wait;
       if (st === 'failed' || st === 'closed' || (c.lost && now - c.lost > 8000)) this.heal();
+      else if (stuck) { this.stuck++; this.heal(); }
     }
     if (this.cam && !this.pub && !this.publishing) {
       this.publishing = true;
@@ -362,6 +378,7 @@ export class Video {
   // A picture that stops moving while the connection still says it is fine: pull it again. And our own camera:
   // if the server stopped getting it, send it up again.
   async checkFrozen() {
+    this.checkCamera();
     const c = this.conn, now = Date.now();
     if (!c || c.dead || c.pc.connectionState !== 'connected') return;
     for (const [id, p] of [...this.pulls]) {
@@ -383,6 +400,30 @@ export class Video {
       if (pub.sent == null || sent !== pub.sent) { pub.sent = sent; pub.sentAt = now; return; }
       if (now - pub.sentAt > 8000) { pub.sentAt = now; this.republish(); }
     }
+  }
+
+  // iPhones pause the camera (rather than stop it) for a phone call or another app using it, and it doesn't always
+  // come back: everyone would see our last picture frozen. Paused for 4 s while we're on screen: start it again
+  // (three tries, 10 s apart; then leave it until it comes back by itself). Hidden doesn't count: that pause is normal.
+  checkCamera() {
+    const cam = this.cam, t = cam && cam.getVideoTracks()[0], now = Date.now();
+    if (!t || !t.muted || t.readyState !== 'live') { this.camStuckAt = 0; this.camTries = 0; return; }
+    if (document.hidden) { this.camStuckAt = 0; return; }
+    if (!this.camStuckAt) { this.camStuckAt = now; return; }
+    if (now < this.camStuckAt + 4000 || this.camRestarting || this.camTries >= 3) return;
+    this.camRestarting = true; this.camTries++;
+    this.restartCamera(cam, this.fake)
+      .catch(e => console.warn('[video] camera restart:', e && e.message ? e.message : e))
+      .finally(() => { this.camRestarting = false; this.camStuckAt = Date.now() + 6000; this.onChange(); });
+  }
+
+  // Start the camera again in place of cam, with the microphone as it was (on or muted). Throws, keeping cam, if
+  // no camera can be had.
+  async restartCamera(cam, fake) {
+    const hadMic = cam.getAudioTracks().length > 0, micOn = cam.getAudioTracks().some(t => t.enabled);
+    await this.cameraOn(fake);
+    for (const k of cam.getTracks()) k.stop();
+    if (hadMic) this.setMic(micOn);
   }
 
   // For Settings > Video check: how each person's picture is doing, from the browser's own counters. Rates are
@@ -452,6 +493,7 @@ export class Video {
   }
 
   async cameraOn(fake) {
+    this.fake = !!fake;
     if (fake) this.cam = fakeCamera();
     else {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot use a camera here.');
@@ -468,8 +510,11 @@ export class Video {
     const cam = this.cam;
     for (const t of cam.getVideoTracks()) t.addEventListener('ended', () => {
       if (this.cam !== cam) return;
-      for (const k of cam.getTracks()) k.stop();
-      this.cameraOn(fake).then(() => this.onChange(), () => { if (this.cam === cam) { this.cam = null; this.republish(); this.onChange(); } });
+      this.restartCamera(cam, fake).then(() => this.onChange(), () => {
+        if (this.cam !== cam) return;
+        for (const k of cam.getTracks()) k.stop();
+        this.cam = null; this.republish(); this.onChange();
+      });
     });
     this.republish();
     return this.cam;
@@ -513,8 +558,9 @@ export class Video {
     this.peer = null;
     if (this.cam) for (const t of this.cam.getTracks()) t.stop();
     this.cam = null;
-    const conns = [this.conn, this.oldConn];
-    this.conn = null; this.oldConn = null; this.pub = null;
+    const conns = [this.conn, ...this.oldConns];
+    this.conn = null; this.oldConns = new Set(); this.pub = null;
+    this.camStuckAt = 0; this.camTries = 0;
     this.op(() => { for (const c of conns) if (c) try { c.dead = true; c.pc.close(); } catch (e) { /* ignore */ } });
   }
 
