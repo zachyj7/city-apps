@@ -211,7 +211,7 @@ header { grid-area: head; }
 #seatsL { grid-area: left; }
 #seatsR { grid-area: right; }
 /* the faces stack from the top, but your own stays down in the bottom left corner */
-@media (min-width: 1100px) { #seatsL > .seat.me { margin-top: auto; } }
+#seatsL > .seat.me { margin-top: auto; }
 main { grid-area: main; }
 footer { grid-area: foot; }
 
@@ -781,6 +781,33 @@ body.moving #controls { display: none; }
 #alert.play .al-tiles i:nth-child(3) { animation-delay: .16s; }
 #alert.one.play .al-tiles i { animation: altile .5s cubic-bezier(.2, 1.6, .4, 1) both, albob .5s ease-in-out .6s 4 alternate; }
 #alert.play .al-shine { animation: alshine .9s ease-out .45s both; }
+
+/* Number Tiles: "Your Turn!" (or one of its other lines), big, in the middle of the screen, in your rack colour */
+#turnPop {
+  position: fixed; inset: 0; z-index: 79; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; padding: 0 16px;
+}
+#turnPop .tp-card {
+  position: relative; overflow: hidden; padding: .28em .9em .36em; border-radius: 28px; max-width: min(92vw, 1100px); text-align: center;
+  background: linear-gradient(180deg, var(--rk-hi) 0%, var(--rk) 45%, var(--rk-lo) 100%);
+  color: var(--rk-text); border: 3px solid var(--gold);
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.55), inset 0 -6px 0 var(--rk-deep), 0 6px 0 var(--rk-deep), 0 0 0 8px rgba(255,207,51,.35), 0 24px 60px rgba(0,0,0,.6);
+}
+#turnPop .tp-card b {
+  display: block; font-family: var(--display); font-weight: 700; line-height: 1.05; letter-spacing: .01em;
+  font-size: clamp(36px, 7vw, 120px); white-space: nowrap; text-shadow: 0 2px 0 rgba(255,255,255,.35), 0 6px 18px rgba(0,0,0,.25);
+}
+#turnPop .al-shine {
+  position: absolute; inset: 0; pointer-events: none; transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.55) 50%, transparent 65%);
+}
+#turnPop.play .tp-card { animation: tpin .55s cubic-bezier(.2, 1.6, .4, 1) both, alout .45s ease-in 1.8s forwards; }
+#turnPop.play .al-shine { animation: alshine .9s ease-out .4s both; }
+@keyframes tpin { from { transform: scale(.3) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #turnPop.play .tp-card { animation: alout .45s ease-in 1.8s forwards; }
+  #turnPop.play .al-shine { display: none; }
+}
 @keyframes alin { from { transform: translateY(-60px) scale(.7); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes alout { to { transform: translateY(-40px) scale(.9); opacity: 0; } }
 @keyframes altile { from { transform: translateY(-24px) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -827,53 +854,6 @@ body.moving #controls { display: none; }
   .over .btn.huge { min-height: 50px; margin-top: 4px; }
 }
 
-/* ---------- phones, tablets and narrow windows: one slim strip of faces across the top ---------- */
-@media (max-width: 1099px) {
-  body { font-size: calc(17px * var(--zoom)); }
-  header { padding: 6px 8px; gap: 8px; position: relative; }
-  .hright { width: auto; }   /* phones: the faces strip sits just under the buttons */
-  .brandname, .tname, .hlabel { display: none; }
-  .hbtn { min-height: 40px; padding: .25em .7em; font-size: .88em; }
-  .popover { top: 54px; right: 8px; padding: 6px 14px 12px; }
-  #game { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "head" "left" "main" "foot"; }
-  #seatsR { display: none; }
-  #seatsL { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, clamp(92px, 13vw, 132px)); justify-content: center; gap: 6px; padding: 8px 8px 0; }
-  .seat { padding: 3px; gap: 3px; border-radius: 12px; max-height: none; box-shadow: var(--shadow-1); }
-  .face { flex: none; height: calc(clamp(54px, 8vw, 78px) * var(--zoom)); min-height: 0; border-radius: 9px; }
-  .avatar { justify-content: flex-start; padding-top: 7cqh; }
-  .avatar .mono { --d: min(50cqh, 44cqw); font-size: min(30cqh, 26cqw); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 0 0 2px rgba(255,255,255,.16); }
-  .avatar small { display: none; }
-  .nm { display: block; }
-  .minirack { margin: 0; }
-  .minirack .mini-edge { display: none; }
-  .minirack { perspective: 160px; }
-  .minirack::after { bottom: -3px; height: 6px; filter: blur(3px); }
-  .minirack .backs { --rowh: 6px; --rowgap: 2px; min-height: 12px; padding: 2px 3px 1px; gap: var(--rowgap) 1px; border-radius: 4px 4px 2px 2px;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 var(--rk-deep); }
-  .minirack .backs i { border-radius: 1px; box-shadow: 0 1px 0 var(--tile-side-dark); }
-  .open30 { top: auto; bottom: 3px; right: 3px; font-size: 10.5px; padding: 0 6px 0 4px; gap: 2px; }
-  .face:has(.open30.show) .nm { padding-right: 44px; }
-  .seat .tag, .seats .seat .tag { display: none; }
-  .seat.mic-off .face::before { bottom: auto; top: 3px; right: 3px; width: 18px; height: 18px; background-size: 12px; }
-  .seat.turn .flag { display: none; }
-  .seatwins, .seat.turn .seatwins { top: 3px; left: 3px; font-size: 10.5px; padding: 0 5px 0 3px; gap: 2px; }
-  main { padding: 8px; }
-  main.mat { margin: 8px 8px 0; }
-  main.mat .board { --edge: 6px; border-radius: 6px; }
-  footer { padding: 8px 8px max(8px, env(safe-area-inset-bottom)); gap: 8px; }
-  #mySeat { display: none; }
-  .rack { padding: 8px 8px 0; border-radius: 14px 14px 10px 10px; }
-  .rack .edge { margin: 0 -8px; height: 38px; padding: 0 10px; gap: 8px; }
-  .sortbtn { font-size: .78em; padding: .1em .55em; min-height: 28px; }
-  #rackTools { gap: 6px; }
-  .setrow { padding: 7px 0; }
-  .volrow { min-height: 32px; }
-  .volrow input[type=range] { height: 30px; }
-  .panelhead .badge { width: 46px; height: 46px; }
-  .title { font-size: 2.2em; }
-  .logo { --tw: 54px; --th: 72px; }
-}
 /* phones: the turn buttons fill one row, the small ones as icons */
 @media (max-width: 640px) {
   #controls { left: 12px; right: 12px; width: auto; transform: none; gap: 8px; }
@@ -1099,9 +1079,6 @@ label.strow { cursor: pointer; }
   position: absolute; right: -6px; top: -8px; z-index: 2; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 13px;
   display: grid; place-items: center; font-family: var(--display); font-weight: 700; font-size: 15px; line-height: 1;
   background: #fff; color: #14261c; box-shadow: 0 0 0 2px var(--rk-deep), 0 3px 6px rgba(0,0,0,.4);
-}
-@media (max-width: 1099px) {
-  .minirack .mcount { right: -3px; top: -6px; min-width: 18px; height: 18px; font-size: 11px; padding: 0 4px; }
 }
 
 /* a cheater: a red stamp across their face, for everyone */

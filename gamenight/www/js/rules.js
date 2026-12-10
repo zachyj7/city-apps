@@ -147,7 +147,8 @@ export function isMJ(startTable, startRack, table) {
 // (the same for everyone, so a set is never wrapped onto two lines). Nothing snaps to a grid. Tiles that are
 // close together on the same level are one set; tiles further apart are separate sets.
 
-export const BOARD_W = 15;      // wide enough for the longest run (13 tiles)
+export const BOARD_W = 24;      // fills the space between the webcam columns on a laptop or bigger (was 15, just over
+                                // the longest run of 13; widened 10 December 2026 for more room)
 const JOIN_X = 1.6;             // tiles whose left edges are this close (1 = touching) belong together...
 const JOIN_Y = 0.6;             // ...when they also overlap in height (a tile is about 0.7 of a row tall)
 const GAP = 0.8;                // the clear space kept between two sets on one row, so they never read as one

@@ -260,7 +260,10 @@ function setState(S) {
     if (A.W) A.sel.clear();
     A.W = null; A.hist = []; A.loose.clear(); clearTimeout(settleT);
   }
-  if (S.phase === 'play' && was && was.turn !== S.turn && S.turn === pid) beep(660, 0.15, 880);
+  if (S.phase === 'play' && was && was.turn !== S.turn && S.turn === pid) {
+    beep(660, 0.15, 880);
+    if (S.game === 'tiles') showTurnPop();
+  }
   if (S.phase === 'over' && was && was.phase === 'play' && S.result && S.result.pid) { confetti(); [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 120)); }
   if (S.fx && S.fx.k !== A.lastFx) { if (A.lastFx !== null || (was && was.v < S.fx.k)) showMJ(S.fx.name); A.lastFx = S.fx.k; }
   else if (A.lastFx === null) A.lastFx = S.fx ? S.fx.k : 0;
@@ -358,6 +361,7 @@ function moveSelected(target, pt) {
     if (!moving.length) return;
   }
   A.hist.push(snapshotW());
+  const clickShape = target === 'board' && !dropShape ? shapeOf(moving) : null;
   const mv = new Set(moving);
   const rackRest = W.rack.filter(id => !mv.has(id));
   // A tile taken out of a group of one number (like four 7s) leaves no hole: the tiles left slide together,
@@ -373,15 +377,12 @@ function moveSelected(target, pt) {
   if (target === 'board') {
     // Tiles stay exactly where they are put; a moment later they are straightened up (see settleNow).
     W.rack = rackRest;
-    if (dropShape) {
-      // a dragged group keeps its rows; pt is the group's top-left
-      const w = Math.max(...moving.map(id => (dropShape.off.get(id) || [0])[0])) + 1;
-      const x = Math.min(Math.max(pt[0], 0), Math.max(0, BOARD_W - w)), y = Math.max(pt[1], 0);
-      moving.forEach(id => { const [ox, oy] = dropShape.off.get(id) || [0, 0]; W.pos[id] = [r2(x + ox), r2(y + oy)]; A.loose.add(id); });
-    } else {
-      const x = Math.min(Math.max(pt[0], 0), Math.max(0, BOARD_W - moving.length)), y = Math.max(pt[1], 0);
-      moving.forEach((id, i) => { W.pos[id] = [r2(x + i), r2(y)]; A.loose.add(id); });
-    }
+    // The group keeps its rows and the spaces between its sets (see shapeOf); pt is its top-left. Chosen tiles
+    // put down with a click take the same shape as dragged ones. (Worked out before the rack lost them.)
+    const off = dropShape ? dropShape.off : clickShape;
+    const w = Math.max(...moving.map(id => (off.get(id) || [0])[0])) + 1;
+    const x = Math.min(Math.max(pt[0], 0), Math.max(0, BOARD_W - w)), y = Math.max(pt[1], 0);
+    moving.forEach(id => { const [ox, oy] = off.get(id) || [0, 0]; W.pos[id] = [r2(x + ox), r2(y + oy)]; A.loose.add(id); });
     // A tile played into the middle of a run splits it straight away; otherwise things straighten after a pause.
     // Tiles put onto a set already on the table slot in at once (their neighbours shift over).
     const joins = groupsOf(W.pos).some(g => g.some(id => mv.has(id)) && g.some(id => !A.loose.has(id)));
@@ -761,25 +762,18 @@ function renderSeats() {
     return el;
   };
 
-  const wide = window.innerWidth >= 1100;
   const left = $('#seatsL'), right = $('#seatsR');
   const els = others.map(p => fill(p, false));
   const m = me();
   const mine = m ? [fill(m, true)] : [];
   // You are always in the bottom left corner, and everyone else goes round clockwise from you in the order
-  // of play: up the left side, then down the right side.
+  // of play: up the left side, then down the right side. (Every screen size: there is no strip of faces across
+  // the top any more.)
   const all = [...mine, ...els];
-  if (wide) {
-    const half = Math.ceil(all.length / 2);
-    syncChildren(left, all.slice(0, half).reverse());
-    syncChildren(right, all.slice(half));
-    syncChildren($('#mySeat'), []);
-  } else {
-    // narrow screens have one strip of faces across the top: you first, then the order of play
-    syncChildren($('#mySeat'), []);
-    syncChildren(left, all);
-    syncChildren(right, []);
-  }
+  const half = Math.ceil(all.length / 2);
+  syncChildren(left, all.slice(0, half).reverse());
+  syncChildren(right, all.slice(half));
+  syncChildren($('#mySeat'), []);
   left.dataset.n = left.children.length;
   right.dataset.n = right.children.length;
   for (const [k, el] of seatEls) if (!list.some(p => p.pid === k)) { el.remove(); seatEls.delete(k); }
@@ -1649,8 +1643,9 @@ function holdTouched(el) {
 }
 function letGo() { if (held) { held.remove(); held = null; } }
 
-/* The shape of a group being moved: each tile keeps its row (rows top to bottom, in order) and the tiles in
-   a row close up next to each other, left to right. off: id -> [column, row], from the group's top-left. */
+/* The shape of a group being moved: each tile keeps its row (rows top to bottom, in order) and its spacing in
+   that row, so two separate sets stay two sets wherever they land (empty rack slots between them, or the space
+   between sets on the table, rounded to whole tiles). off: id -> [column, row], from the group's top-left. */
 function shapeOf(ids) {
   const pos = A.W ? A.W.pos : {};
   let tableRows = 0;
@@ -1664,8 +1659,12 @@ function shapeOf(ids) {
   const off = new Map();
   rows.forEach((row, k) => {
     const ts = raw.filter(t => t.row === row).sort((a, b) => a.x - b.x);
-    const x0 = Math.round(ts[0].x);
-    ts.forEach((t, i) => off.set(t.id, [x0 + i, k]));
+    let last = -Infinity;
+    for (const t of ts) {
+      const x = Math.max(Math.round(t.x), last + 1);
+      off.set(t.id, [x, k]);
+      last = x;
+    }
   });
   const minX = Math.min(...[...off.values()].map(o => o[0]));
   for (const [id, o] of off) off.set(id, [o[0] - minX, o[1]]);
@@ -1709,6 +1708,20 @@ function placeOnRack(g, ids, off, grab, pr, pc, left) {
   for (const y of ys) {
     const list = byRow.get(y).sort((a, b) => a[0] - b[0]), row = list.map(a => a[1]);
     const cols = g[top + y] ? g[top + y].length : rowW(top + y, fullW(g));
+    const span = list[list.length - 1][0] - list[0][0] + 1;
+    // The row keeps its gaps when they fit (each run of touching tiles goes in as its own block); otherwise
+    // the tiles close up, as before.
+    const runs = [];
+    for (const [x, id] of list) { const r = runs[runs.length - 1]; if (r && x === r.x + r.ids.length) r.ids.push(id); else runs.push({ x, ids: [id] }); }
+    if (runs.length > 1 && span <= cols) {
+      const start = Math.max(0, Math.min(cols - span, pc - grab[0] + list[0][0]));
+      const trial = g.map(r => r.slice());
+      const order = left ? runs.slice().reverse() : runs;
+      if (order.every(r => placeBlock(trial, top + y, r.ids, start + r.x - list[0][0], left))) {
+        g.splice(0, g.length, ...trial);
+        continue;
+      }
+    }
     const start = Math.max(0, Math.min(cols - row.length, pc - grab[0] + list[0][0]));
     if (row.length < 2 || !placeBlock(g, top + y, row, start, left)) dropInto(g, row, top + y, left ? start + row.length - 1 : start, false, left ? -1 : 0);
   }
@@ -1925,8 +1938,8 @@ document.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'mouse' || e.button !== 0 || press || !A.S || A.S.phase !== 'play') return;
   const t = e.target;
   if (!t.closest || t.closest('.tile[data-id], button, input, a, .ghost, #spaceTile')) return;
-  // on bigger screens, the open space in the webcam columns beside the table works too (not on a webcam itself)
-  const side = window.innerWidth >= 1100 && t.closest('#seatsL, #seatsR') && !t.closest('.seat');
+  // the open space in the webcam columns beside the table works too (not on a webcam itself)
+  const side = t.closest('#seatsL, #seatsR') && !t.closest('.seat');
   if (!(t.closest('main, #rack') || side) || !tiles()) return;
   band = { x: e.clientX, y: e.clientY, on: false, base: e.shiftKey || e.ctrlKey || e.metaKey ? new Set(A.sel) : new Set(), el: null };
 });
@@ -2663,6 +2676,28 @@ function showAlert(a) {
   (one ? [784, 988, 784, 1175] : [659, 784, 880]).forEach((f, i) => setTimeout(() => beep(f, one ? 0.16 : 0.13), i * 110));
 }
 window.JG.showAlert = showAlert;
+
+// Number Tiles: a big pop-up in your rack colour when your turn starts, saying one of these (never the same one
+// twice in a row). If another notice is up (an MJ, "3 tiles left"), it waits for that to go first.
+const TURN_LINES = ['Your Turn!', 'Play a Tile!', 'Hey. Your Turn Bud.', "You're Up!", 'Your Move!'];
+let turnPopT = 0, lastTurnLine = -1;
+function showTurnPop(tries = 0) {
+  if (!myTurn()) return;
+  const busy = !$('#mj').hidden || ($('#alert') && !$('#alert').hidden);
+  if (busy && tries < 12) { clearTimeout(turnPopT); turnPopT = setTimeout(() => showTurnPop(tries + 1), 400); return; }
+  let el = $('#turnPop');
+  if (!el) { el = document.createElement('div'); el.id = 'turnPop'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  let i = Math.floor(Math.random() * TURN_LINES.length);
+  if (i === lastTurnLine) i = (i + 1 + Math.floor(Math.random() * (TURN_LINES.length - 1))) % TURN_LINES.length;
+  lastTurnLine = i;
+  const m = me();
+  el.setAttribute('style', m ? rackStyle(m.rc) : '');
+  el.innerHTML = `<div class="tp-card"><b>${esc(TURN_LINES[i])}</b><div class="al-shine"></div></div>`;
+  el.hidden = false;
+  el.classList.remove('play'); el.offsetWidth; el.classList.add('play');
+  clearTimeout(turnPopT); turnPopT = setTimeout(() => { el.hidden = true; el.classList.remove('play'); }, 2300);
+}
+window.JG.showTurnPop = showTurnPop;
 
 // Someone drew a tile (or had to pass): a quick pop-up in their rack colour, for everyone.
 let drewT = 0;

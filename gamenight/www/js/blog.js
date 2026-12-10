@@ -279,6 +279,15 @@ It is cheap, and it makes sorting and dropping feel physical.</p>
 element under a finger was thrown away mid-drag, so the touched tile is now parked, hidden, until the finger
 lifts. While someone plays, everyone sees their moves live on the table, including tiles being carried,
 because the player's browser streams its work-in-progress to the referee.</p>
+<p>The table is the same width for everyone, measured in tiles, so a set never wraps differently on two screens;
+each screen just draws the tiles bigger or smaller to fit. It started 15 tiles wide, just over the longest possible
+run of 13. On 10 December 2026 it went to <b>24 tiles</b>, so the table reaches from the webcams on the left to the
+webcams on the right with far more room for sets. The price is smaller tiles on smaller screens, so the old
+phone layout (one strip of faces across the top) went too: every screen now has the faces down both sides. The
+same day brought a big pop-up in your rack colour when your Number Tiles turn starts, picked at random from
+"Your Turn!", "Play a Tile!", "Hey. Your Turn Bud.", "You're Up!" and "Your Move!", never the same one twice in a row.
+And tiles moved together now keep the spaces between them both ways: two separate sets of three carried from the
+rack used to close up into one row of six and land on the table as a single set; now they land as two.</p>
 </section>
 
 <section id="b-look">
