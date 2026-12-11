@@ -3,13 +3,20 @@ import { G, S, save, addMoney, buff } from './state.js';
 import { $, fmt, esc, toast, closePanel, panelOpen } from './ui.js';
 import { unlock, sfx } from './audio.js';
 import { loadWorld, collide, inWall } from './world.js';
+import { initNPCs, updateNPCs, npcCrowd } from './npcs.js';
+import { initHide, hide } from './hide.js';
+initHide();
 import { makeAvatar } from './avatar.js';
 import { Net } from './net.js';
 import { openSlots } from './slots.js';
 import { initTables, onBJ, onPK, onHole, tablesLost, openBJ, openPK, standUp } from './tables.js';
+import { updateBJ3D } from './bj3d.js';
 import { openBar, openShop, openCashier, openMenu } from './bar.js';
-import { initRange, enterRange, exitRange, updateRange, rangeKey, rangeLook } from './range.js';
-import { initFishing, enterFishing, exitFishing, updateFishing, fishKey, openTackle } from './fishing.js';
+import { initRange, enterRange, exitRange, updateRange, rangeKey, rangeLook, R as RANGE, onPvp, openPvp, stopWatching, myHp, test as rangeTest } from './range.js';
+import { updateBoom, onFx } from './boom.js';
+import { openInv } from './inventory.js';
+import { drawGun } from './range.js';
+import { initFishing, enterFishing, exitFishing, updateFishing, fishKey, openTackle, fishTest } from './fishing.js';
 
 // ------------------------------------------------------------------ renderer
 const canvas = G.canvas = $('#gl');
@@ -52,7 +59,7 @@ function begin() {
   G.me = makeAvatar(S.look, '');
   scene.add(G.me.root);
   G.fx = { confetti };
-  initTables(); initRange(); initFishing();
+  initTables(); initRange(); initFishing(); initNPCs();
   // anything left on a table when the last session ended comes home
   const back = S.pend.bj + S.pend.pk;
   if (back > 0) { S.pend.bj = S.pend.pk = 0; addMoney(back, true); setTimeout(() => toast(`${fmt(back)} from your last table was returned.`), 1500); }
@@ -71,7 +78,7 @@ function begin() {
 
 // ------------------------------------------------------------------ multiplayer
 function onStatus(s) {
-  G.netLabel = { host: 'online (hosting)', client: 'online', solo: 'offline, retrying', stuck: "can't reach the room, retrying", joining: 'joining…', reconnecting: 'reconnecting…', connecting: 'connecting…' }[s] || s;
+  G.netLabel = { server: G.net && G.net.rtt ? `online · ${G.net.rtt} ms` : 'online', host: 'online (hosting)', client: 'online', solo: 'offline, retrying', stuck: "can't reach the room, retrying", joining: 'joining…', reconnecting: 'reconnecting…', connecting: 'connecting…' }[s] || s;
   $('#net').textContent = `${G.roomCode} · ${G.players.size + 1} 👤 · ${G.netLabel}`;
 }
 function dropPlayer(id) {
@@ -83,6 +90,7 @@ function onLost() {
   for (const id of [...G.players.keys()]) dropPlayer(id);
   G.myId = null;
   tablesLost();
+  if (RANGE.fight) { RANGE.fight.over = true; exitRange(); }
 }
 function addPlayer(d) {
   if (d.id === G.myId || G.players.has(d.id)) return;
@@ -102,10 +110,18 @@ function onMsg(m) {
     case 'left': { const p = G.players.get(m.id); if (p) chatLine(`${esc(p.name)} left`, 'sys'); dropPlayer(m.id); break; }
     case 'ps': for (const [id, x, y, z, r, a] of m.p) { const p = G.players.get(id); if (p) Object.assign(p, { x, y, z, r, a }); } break;
     case 'pl': { const p = G.players.get(m.id); if (p) { p.av.setLook(m.look); if (m.name !== p.name) { p.name = m.name; p.av.setName(m.name); } } break; }
-    case 'chat': chatLine(`<b>${esc(m.name)}</b> ${esc(m.m)}`); break;
+    case 'chat': chatLine(`<b>${esc(m.name)}</b>${esc(m.m)}`, m.id === G.myId ? 'me' : ''); showBubble(m.id, m.m); break;
     case 'pay': addMoney(m.amt, m.amt < 0); if (m.why === 'round') toast('🥂 Someone bought a round: +$25', 'good'); break;
     case 'note': toast(m.m); break;
     case 'bjs': onBJ(m.s); break;
+    case 'pvps': case 'pvpgo': case 'pvph': case 'pvphm': case 'pvpshot': case 'pvpend': case 'hurt': case 'hitm': case 'hp': case 'shot': onPvp(m); break;
+    case 'fx': onFx(m); break;
+    case 'kill': chatLine(m.self ? `💥 <b>${esc(m.v)}</b> blew themself up` : `💀 <b>${esc(m.k)}</b> took out <b>${esc(m.v)}</b>${m.g === 'rpg' ? ' with an RPG' : m.g === 'nade' ? ' with a grenade' : ''}`, 'sys'); break;
+    case 'pvpres':
+      if (m.k === 'start') chatLine(`⚔️ <b>${esc(m.a)}</b> vs <b>${esc(m.b)}</b> in the 1v1 arena`, 'sys');
+      else if (m.w) chatLine(`🏆 <b>${esc(m.w)}</b> beat <b>${esc(m.l)}</b>${m.k === 'left' ? ' (they left)' : m.k === 'time' ? ' on time' : ''}`, 'sys');
+      else chatLine(`🤝 <b>${esc(m.a)}</b> and <b>${esc(m.b)}</b> drew`, 'sys');
+      break;
     case 'pks': onPK(m.s); break;
     case 'pkh': onHole(m); break;
     case 'ev': {
@@ -113,34 +129,73 @@ function onMsg(m) {
       if (m.k === 'say') chatLine(`🎉 <b>${who}</b> ${esc(String(m.v).slice(0, 120))}`, 'sys');
       else if (m.k === 'confetti' && p) { confetti(p.x, p.z); chatLine(`🍾 <b>${who}</b> popped champagne`, 'sys'); }
       else if (m.k === 'round') chatLine(`🥂 <b>${who}</b> bought a round for the house`, 'sys');
-      else if (m.k === 'emote' && p) p.emote = { a: m.v | 0, until: Date.now() + 3000 };
+      else if (m.k === 'emote' && p && EMOTES[m.v | 0]) { const em = EMOTES[m.v | 0]; if (em.a) p.emote = { a: em.a, until: Date.now() + (em.a === 4 || em.a === 13 ? 5000 : 3000) }; p.av.pop(em.e); }
       break;
     }
   }
   if (m.t === 'welcome' || m.t === 'join' || m.t === 'left') onStatus(G.net.state);
 }
 
-// ------------------------------------------------------------------ chat, HUD
+// ------------------------------------------------------------------ chat, emotes, HUD
+let unread = 0;
+const chatOpen = () => $('#chatbox').classList.contains('open');
 function chatLine(html, cls = '') {
   const d = document.createElement('div');
   d.className = 'cl ' + cls; d.innerHTML = html;
   const log = $('#chatlog');
   log.appendChild(d);
-  while (log.children.length > 7) log.firstChild.remove();
-  setTimeout(() => d.classList.add('old'), 12000);
+  while (log.children.length > 60) log.firstChild.remove();
+  // when closed only the last few lines show, and they fade after a while
+  [...log.children].forEach((c, i, a) => { if (i < a.length - 6) c.classList.add('old'); });
+  setTimeout(() => d.classList.add('old'), 15000);
+  log.scrollTop = log.scrollHeight;
+  if (!chatOpen() && cls !== 'sys' && G.touch) { unread++; $('#unread').textContent = unread; $('#unread').classList.remove('hidden'); }
 }
+function openChat() {
+  $('#chatbox').classList.add('open');
+  unread = 0; $('#unread').classList.add('hidden');
+  $('#chatlog').scrollTop = 1e6;
+  $('#chatin').focus();
+}
+function closeChat() { $('#chatbox').classList.remove('open'); $('#chatin').blur(); }
 $('#chatform').addEventListener('submit', e => {
   e.preventDefault();
   const i = $('#chatin'), v = i.value.trim();
   if (v) G.send({ t: 'chat', m: v });
-  i.value = ''; i.blur();
-  $('#chatform').classList.remove('open');
+  i.value = '';
+  closeChat();
 });
-$('#bChat').onclick = () => { $('#chatform').classList.add('open'); $('#chatin').focus(); };
+$('#chatin').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); closeChat(); } });
+$('#chatin').addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== $('#chatin') && !$('#chatin').value) $('#chatbox').classList.remove('open'); }, 150));
+const QUICK = ['Hey! 👋', 'GG', 'Nice! 🔥', 'Blackjack?', 'Poker?', 'Over here!', 'brb', 'Lol 😂', 'Let\'s go! 💰'];
+$('#quick').innerHTML = QUICK.map(q => `<button type="button">${q}</button>`).join('');
+$('#quick').addEventListener('pointerdown', e => e.preventDefault());   // keep the keyboard up
+$('#quick').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { G.send({ t: 'chat', m: b.textContent }); closeChat(); } });
+$('#bChat').onclick = () => (chatOpen() ? closeChat() : openChat());
 $('#bMenu').onclick = () => { if (G.mode === 'walk' || G.mode === 'ui') openMenu(); };
-$('#bWave').onclick = () => emote(5);
-$('#bDance').onclick = () => emote(4);
-function emote(a) { G.emote = { a, until: Date.now() + 3000 }; G.send({ t: 'ev', k: 'emote', v: a }); }
+
+// a: the body animation (0 for none), e: the emoji that floats up
+export const EMOTES = [
+  { a: 5, e: '👋', n: 'Wave' }, { a: 4, e: '💃', n: 'Dance' }, { a: 6, e: '👏', n: 'Clap' }, { a: 7, e: '🙌', n: 'Cheer' },
+  { a: 8, e: '😂', n: 'Laugh' }, { a: 10, e: '👍', n: 'Thumbs up' }, { a: 9, e: '👉', n: 'Point' }, { a: 11, e: '🙇', n: 'Bow' },
+  { a: 12, e: '🤦', n: 'Facepalm' }, { a: 13, e: '🕺', n: 'Shuffle' }, { a: 0, e: '❤️', n: 'Love' }, { a: 0, e: '💰', n: 'Money' },
+  { a: 0, e: '😮', n: 'Wow' }, { a: 0, e: '😭', n: 'Cry' }, { a: 0, e: '🔥', n: 'Fire' }, { a: 0, e: '🍀', n: 'Luck' },
+];
+const tray = $('#emotes');
+tray.innerHTML = EMOTES.map((m, i) => `<button data-i="${i}"><big>${m.e}</big>${m.n}${i < 10 ? `<kbd>${(i + 1) % 10}</kbd>` : ''}</button>`).join('');
+tray.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { emote(+b.dataset.i); tray.classList.add('hidden'); } });
+$('#bEmote').onclick = () => tray.classList.toggle('hidden');
+function emote(i) {
+  const m = EMOTES[i];
+  if (!m) return;
+  if (m.a) G.emote = { a: m.a, until: Date.now() + (m.a === 4 || m.a === 13 ? 5000 : 3000) };
+  G.me.pop(m.e);
+  G.send({ t: 'ev', k: 'emote', v: i });
+}
+function showBubble(id, text) {
+  const av = id === G.myId ? G.me : G.players.get(id)?.av;
+  if (av) av.say(text);
+}
 
 function showMoney() { $('#money').textContent = fmt(S.money); }
 G.onMoney.push((n, quiet) => {
@@ -160,13 +215,30 @@ setInterval(() => {
 // ------------------------------------------------------------------ input
 const keys = {};
 const stick = { x: 0, y: 0, id: -1 };
+G.stick = stick;
+G.keysDown = keys;
+G.exitFishing = () => exitFishing();
+G.standUp = () => standUp();
+G.hp = 100;
 const typing = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); };
 addEventListener('keydown', e => {
   if (G.mode === 'title') return;
   if (typing()) { if (e.key === 'Escape') document.activeElement.blur(); return; }
-  if (e.code === 'Enter') { e.preventDefault(); $('#bChat').click(); return; }
-  if (G.mode === 'range') { if (e.code === 'Space') e.preventDefault(); return rangeKey(e.code, true); }
-  if (G.mode === 'fish') { if (e.code === 'Space') e.preventDefault(); if (!e.repeat) fishKey(e.code, true); return; }
+  if (e.code === 'Enter') { e.preventDefault(); openChat(); return; }
+  if (G.mode === 'walk' && !e.repeat) {
+    if (e.code === 'KeyG') { tray.classList.toggle('hidden'); return; }
+    if (!tray.classList.contains('hidden') && /^Digit\d$/.test(e.code)) { emote((+e.code.slice(5) + 9) % 10); tray.classList.add('hidden'); return; }
+    if (e.code === 'Escape' && !tray.classList.contains('hidden')) { tray.classList.add('hidden'); return; }
+    if ((e.code === 'Digit1' || e.code === 'Digit2') && !panelOpen()) { drawGun(e.code === 'Digit1' ? 0 : 1); return; }
+  }
+  if (e.code === 'KeyI' && !e.repeat && (G.mode === 'walk' || G.mode === 'range' || G.mode === 'fish')) {
+    if (panelOpen()) closePanel(); else { if (document.pointerLockElement) { G.unlocking = true; document.exitPointerLock(); setTimeout(() => { G.unlocking = false; }, 300); } openInv(); }
+    return;
+  }
+  if (G.mode === 'watch') return;
+  if (e.code === 'Space' && (G.mode === 'walk' || G.mode === 'range' || G.mode === 'fish') && !panelOpen()) { e.preventDefault(); jump(); }
+  if (G.mode === 'range') return rangeKey(e.code, true);
+  if (G.mode === 'fish') { if (!e.repeat) fishKey(e.code, true); return; }
   keys[e.code] = true;
   if (e.repeat) return;
   if (e.code === 'KeyE') interact();
@@ -183,6 +255,7 @@ addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 let look = null;
 canvas.addEventListener('pointerdown', e => {
   unlock();
+  if (G.mode === 'watch' && e.pointerType === 'mouse' && !G.touch && canvas.requestPointerLock) { canvas.requestPointerLock(); return; }
   if (look || (G.mode === 'range' && e.pointerType === 'mouse')) return;
   look = { id: e.pointerId, x: e.clientX, y: e.clientY };
   canvas.setPointerCapture(e.pointerId);
@@ -191,12 +264,12 @@ canvas.addEventListener('pointermove', e => {
   if (!look || e.pointerId !== look.id) return;
   const dx = e.clientX - look.x, dy = e.clientY - look.y;
   look.x = e.clientX; look.y = e.clientY;
-  if (G.mode === 'range') return rangeLook(dx * 1.6, dy * 1.6);
+  if (G.mode === 'range' || G.mode === 'watch') return rangeLook(dx * 1.6, dy * 1.6);
   G.cam.yaw -= dx * 0.006;
   G.cam.pitch = Math.max(-0.1, Math.min(1.25, G.cam.pitch + dy * 0.005));
 });
 for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, e => { if (look && e.pointerId === look.id) look = null; });
-canvas.addEventListener('wheel', e => { G.cam.dist = Math.max(2.8, Math.min(11, G.cam.dist + e.deltaY * 0.006)); e.preventDefault(); }, { passive: false });
+canvas.addEventListener('wheel', e => { G.cam.dist = Math.max(G.camFocus ? 1.5 : 2.8, Math.min(11, G.cam.dist + e.deltaY * 0.006)); e.preventDefault(); }, { passive: false });
 
 const st = $('#stick'), knob = $('#knob');
 function stickMove(e) {
@@ -214,11 +287,11 @@ for (const ev of ['pointerup', 'pointercancel']) st.addEventListener(ev, e => { 
 // ------------------------------------------------------------------ interaction
 const LABEL = {
   slot: () => '🎰 Play slots', bar: () => '🍸 Order a drink', shop: () => '👔 Browse the Style Shop', cashier: () => '💵 Talk to the cashier',
-  range: () => '🎯 Step up to the range', fish: () => '🎣 Fish here', tackle: () => '🎣 Tackle shop upgrades',
+  range: () => '🎯 Armory', pvp: () => '⚔️ 1v1 line', fish: () => '🎣 Fish here', tackle: () => '🎣 Tackle shop upgrades',
   bj: it => { const t = G.layout.bj.find(x => x.id === it.id); return `🃏 Sit at blackjack (${fmt(t.min)} min)`; },
   pk: it => { const t = G.layout.pk.find(x => x.id === it.id); return `♠ Sit at poker (${fmt(t.sb)}/${fmt(t.bb)})`; },
 };
-const DO = { slot: openSlots, bar: openBar, shop: () => openShop(true), cashier: openCashier, range: enterRange, fish: enterFishing, tackle: openTackle, bj: openBJ, pk: openPK };
+const DO = { slot: openSlots, bar: openBar, shop: () => openShop(true), cashier: openCashier, range: enterRange, pvp: openPvp, fish: enterFishing, tackle: openTackle, bj: openBJ, pk: openPK };
 let near = null;
 function findNear() {
   let best = null, bd = 1e9;
@@ -233,7 +306,7 @@ function findNear() {
     if (best) p.innerHTML = LABEL[best.t](best) + (G.touch ? '' : ' <kbd>E</kbd>');
   }
 }
-function interact() { if (G.mode === 'walk' && near) { sfx('click'); DO[near.t](near); } }
+function interact() { if (G.mode === 'walk' && near && !G.dead) { sfx('click'); DO[near.t](near); } }
 $('#prompt').onclick = interact;
 
 // ------------------------------------------------------------------ confetti
@@ -262,11 +335,20 @@ function aura(root, on) {
   } else { root.remove(root.userData.aura); root.userData.aura = null; }
 }
 
+// jumping: Space (or the jump button) anywhere you're on your feet: walking, on the range, fishing
+let vy = 0, jumpOn = null;
+function jump() { if (G.pos.y <= 0.001 && !(RANGE.fight && (RANGE.fight.dead || RANGE.fight.over))) { vy = 5.4; sfx('click'); } }
+G.jump = jump;
 function update(dt) {
   T += dt;
   const P = G.pos, now = Date.now();
+  if (G.touch) { const on = G.mode === 'walk' || G.mode === 'range' || G.mode === 'fish'; if (jumpOn !== on) { jumpOn = on; $('#bJump').classList.toggle('hidden', !on); } }
+  if (P.y > 0 || vy > 0) {
+    if (G.mode !== 'walk' && G.mode !== 'range' && G.mode !== 'fish') { P.y = 0; vy = 0; }
+    else { vy -= 17 * dt; P.y += vy * dt; if (P.y <= 0) { P.y = 0; vy = 0; } }
+  }
   mySpeed = 0;
-  if (G.mode === 'walk') {
+  if (G.mode === 'walk' && !G.dead) {
     let ix = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + stick.x;
     let iy = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + stick.y;
     let len = Math.hypot(ix, iy);
@@ -306,26 +388,31 @@ function update(dt) {
     aura(p.av.root, !!(p.a & 16));
   }
   for (const n of G.npcs) n.update(dt, 0, n.pose || 0);
+  updateNPCs(dt);
 
   sendIn -= dt;
   if (sendIn <= 0 && G.myId) { sendIn = 0.1; G.send({ t: 'pos', x: +P.x.toFixed(2), y: +P.y.toFixed(2), z: +P.z.toFixed(2), r: +P.r.toFixed(2), a: anim | (buff('aura') ? 16 : 0) | (drinking ? 32 : 0) }); }
 
   // camera
-  if (G.mode === 'range') updateRange(dt);
+  if (G.mode === 'range' || G.mode === 'watch') updateRange(dt);
   else {
-    const C = G.cam, ty = P.y + (G.seat ? 1.25 : 1.5);
+    const C = G.cam, F = G.camFocus || P, ty = G.camFocus ? F.y : P.y + (G.seat ? 1.25 : 1.5);
     const cp = Math.cos(C.pitch), sx = Math.sin(C.yaw) * cp, sy = Math.sin(C.pitch), sz = Math.cos(C.yaw) * cp;
     let d = C.dist;
-    for (let s = 0.4; s <= C.dist; s += 0.3) if (inWall(P.x + sx * s, P.z + sz * s)) { d = Math.max(0.5, s - 0.35); break; }
+    for (let s = 0.4; s <= C.dist; s += 0.3) if (inWall(F.x + sx * s, F.z + sz * s)) { d = Math.max(0.5, s - 0.35); break; }
     const top = P.x > 22.3 ? 4.5 : P.x < -22.3 ? 8.4 : 6.4;
     if (ty + sy * d > top) d = Math.max(0.5, (top - ty) / sy);
-    camPos.set(P.x + sx * d, ty + sy * d, P.z + sz * d);
+    camPos.set(F.x + sx * d, ty + sy * d, F.z + sz * d);
     camera.position.lerp(camPos, Math.min(1, dt * 14));
     const wob = G.buzz * 0.012;
-    camera.lookAt(P.x + Math.sin(T * 1.1) * wob * 3, ty + Math.sin(T * 0.8) * wob, P.z);
+    camera.lookAt(F.x + Math.sin(T * 1.1) * wob * 3, ty + Math.sin(T * 0.8) * wob, F.z);
     camera.rotation.z += Math.sin(T * 0.9) * wob;
+    if (G.shake) { camera.rotation.x += (Math.random() - 0.5) * G.shake * 0.05; camera.rotation.y += (Math.random() - 0.5) * G.shake * 0.05; }
   }
   updateFishing(dt);
+  updateBJ3D(dt);
+  updateBoom(dt);
+  G.shake = Math.max(0, (G.shake || 0) - dt * 1.6);
 
   // set dressing
   if (G.dollar) G.dollar.rotation.y += dt * 0.8;
@@ -350,4 +437,7 @@ function frame(t) {
 requestAnimationFrame(frame);
 
 // For scripted play-tests: the hidden preview pane throttles animation frames, so let a test step time itself.
-window.BM = { G, S, keys, interact, exitRange, exitFishing, standUp, tick(n = 1, dt = 1 / 30) { for (let i = 0; i < n; i++) update(dt); renderer.render(scene, camera); } };
+myHp();
+$('#bInv').onclick = () => openInv();
+if (G.touch) { const j = $('#bJump'); j.classList.remove('hidden'); j.addEventListener('pointerdown', e => { e.preventDefault(); jump(); }); }
+window.BM = { G, S, keys, hide, jump, rangeTest, fishTest, pvpOpen: openPvp, interact, range: RANGE, npcs: npcCrowd, exitRange, exitFishing, standUp, tick(n = 1, dt = 1 / 30) { for (let i = 0; i < n; i++) update(dt); renderer.render(scene, camera); } };

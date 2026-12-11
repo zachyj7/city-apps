@@ -1,0 +1,19 @@
+name = "bigmoney-rooms"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# One Durable Object per room code: it runs the same Room referee the browsers used to host.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomDO"]
+
+# Per-address limit on opening sockets, so a script can't run up the bill (namespace_id: any number unique to the account).
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "2711"
+simple = { limit = 30, period = 60 }

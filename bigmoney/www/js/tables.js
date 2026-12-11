@@ -1,7 +1,9 @@
-// Blackjack and poker as the player sees them. The Room decides everything; this draws its state and sends choices.
+// Sitting at the tables, and the poker screen. The Room decides everything; this draws its state and sends choices.
+// Blackjack's own screen is blackjack.js, its cards and chips on the felt bj3d.js.
 import { G, S, save, addMoney } from './state.js';
 import { $, fmt, esc, card, toast, openPanel, closePanel, canPay } from './ui.js';
-import { bjTotal } from './cards.js';
+import { syncBJ3D } from './bj3d.js';
+import { initBlackjack, onBJState, showBJ } from './blackjack.js';
 import { sfx } from './audio.js';
 import { makeAvatar } from './avatar.js';
 
@@ -10,6 +12,7 @@ const table = (k, id) => G.layout[k].find(t => t.id === id);
 const LIVE = ['pre', 'flop', 'turn', 'river'];
 
 export function initTables() {
+  initBlackjack();
   tp().addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act(b.dataset.a, +b.dataset.v || 0); });
   tp().addEventListener('input', e => { if (e.target.id === 'raise') $('#raiseBtn').textContent = 'Raise to ' + fmt(+e.target.value); });
   setInterval(() => { const t = tp().querySelector('[data-dl]'); if (t) t.textContent = Math.max(0, Math.ceil((+t.dataset.dl - Date.now()) / 1000)) + 's'; }, 250);
@@ -22,8 +25,19 @@ function sitDown(k, id, i) {
   G.mode = 'seat';
   Object.assign(G.pos, { x: st.x, z: st.z, r: st.rot, y: T.seatH - 0.62 });
   G.anim = 1;
-  G.cam.dist = 5.4; G.cam.pitch = 0.62; G.cam.yaw = st.rot + Math.PI;
-  tp().classList.remove('hidden');
+  G.cam.yaw = st.rot + Math.PI;
+  if (k === 'bj') {
+    // look over your own shoulder at the whole layout, the dealer facing you
+    const fy = T.feltY || 0.9;
+    G.camFocus = { x: st.x + (T.x - st.x) * 0.55, y: fy + 0.05, z: st.z + (T.z - st.z) * 0.55 };
+    const tall = innerHeight > innerWidth; // a phone held upright needs to stand further back to fit the table in
+    G.cam.dist = tall ? 2.7 : 2.1; G.cam.pitch = tall ? 1.0 : 0.85;   // close in: the cards on the felt are the only cards shown
+    G.me.root.visible = false; // your own body would sit in the way; everyone else still sees you
+    showBJ(true);
+  } else {
+    G.cam.dist = 5.4; G.cam.pitch = 0.62;
+    tp().classList.remove('hidden');
+  }
   document.body.classList.add('seated');
 }
 export function standUp() {
@@ -33,8 +47,9 @@ export function standUp() {
   Object.assign(G.pos, { x: st.x + dx / d * 1.2, z: st.z + dz / d * 1.2, y: 0 });
   G.anim = 0; G.seat = null;
   if (G.mode === 'seat') G.mode = 'walk';
-  G.cam.dist = 6.5; G.cam.pitch = 0.32;
+  G.cam.dist = 6.5; G.cam.pitch = 0.32; G.camFocus = null; G.me.root.visible = true;
   tp().classList.add('hidden'); tp().innerHTML = '';
+  showBJ(false);
   document.body.classList.remove('seated');
 }
 
@@ -42,12 +57,12 @@ function sync(k, s) {
   const i = s.seats.findIndex(x => x && x.pid === G.myId && !x.gone), me = i >= 0 ? s.seats[i] : null;
   if (me) { if (!G.seat) sitDown(k, s.id, i); } else if (G.seat && G.seat.k === k && G.seat.id === s.id) standUp();
   // what to hand back if the room vanishes mid-game
-  if (k === 'bj') S.pend.bj = me && s.phase !== 'done' ? me.bet : 0;
+  if (k === 'bj') S.pend.bj = !me || s.phase === 'done' ? 0 : me.hands.length ? me.hands.reduce((a, h) => a + (h.st === 'sur' ? 0 : h.bet), 0) + (s.phase === 'ins' ? Math.max(0, me.ins) : 0) : me.bet + me.pp + me.t3;
   else S.pend.pk = me ? me.stack + (s.phase === 'show' ? 0 : me.tot) : 0;
   save();
-  if (G.seat && G.seat.k === k && G.seat.id === s.id) render();
+  if (G.seat && G.seat.k === k && G.seat.id === s.id && k === 'pk') render();
 }
-export function onBJ(s) { s.at = Date.now(); const old = G.bj[s.id]; G.bj[s.id] = s; if (G.seat && old && JSON.stringify(old.seats) + old.dealer !== JSON.stringify(s.seats) + s.dealer) sfx('card'); sync('bj', s); }
+export function onBJ(s) { s.at = Date.now(); const old = G.bj[s.id]; G.bj[s.id] = s; sync('bj', s); syncBJ3D(s); onBJState(s, old); }
 export function onPK(s) { s.at = Date.now(); const old = G.pk[s.id]; G.pk[s.id] = s; if (s.phase === 'idle') delete G.pkHole[s.id]; if (G.seat && old && old.board.length !== s.board.length) sfx('card'); syncBots(s); sync('pk', s); }
 // House players get a body in their chair so the table doesn't look empty.
 const botAvs = {};
@@ -104,48 +119,22 @@ export function openPK(it) {
 }
 
 function act(a, v) {
-  const { k, id, i } = G.seat || {};
+  const { k, id } = G.seat || {};
   if (!k) return;
   sfx('chip');
   if (a === 'leave') return G.send({ t: k, tb: id, a: 'leave' });
-  if (k === 'bj') {
-    const me = G.bj[id].seats[i];
-    if (a === 'bet' && !canPay(v)) return;
-    if (a === 'double' && !canPay(me.bet)) return;
-    G.send({ t: 'bj', tb: id, a, amt: v });
-  } else {
-    if (a === 'raise') v = +$('#raise').value;
-    if (a === 'set') { const r = $('#raise'); r.value = v; $('#raiseBtn').textContent = 'Raise to ' + fmt(+r.value); return; }
-    if (a === 'buy') { if (!canPay(v)) return; }
-    G.send({ t: 'pk', tb: id, a, amt: v });
-  }
+  if (k !== 'pk') return;
+  if (a === 'raise') v = +$('#raise').value;
+  if (a === 'set') { const r = $('#raise'); r.value = v; $('#raiseBtn').textContent = 'Raise to ' + fmt(+r.value); return; }
+  if (a === 'buy') { if (!canPay(v)) return; }
+  G.send({ t: 'pk', tb: id, a, amt: v });
 }
 
 function render() {
   const el = tp();
-  el.innerHTML = G.seat.k === 'bj' ? bjHTML() : pkHTML();
+  el.innerHTML = pkHTML();
 }
 const timer = s => s.tl ? `<span class="tl" data-dl="${s.at + s.tl}"></span>` : '';
-
-function bjHTML() {
-  const s = G.bj[G.seat.id], i = G.seat.i, me = s.seats[i];
-  const tot = cs => { const v = cs.filter(c => c >= 0); return v.length ? bjTotal(v).t : ''; };
-  let ctl;
-  if (s.phase === 'bet') {
-    ctl = me.bet ? `<span class="dim">Bet placed. Dealing ${timer(s)}</span>`
-      : [1, 2, 5, 10, 25, 50].map(m => m * s.min).filter(v => v <= s.max).map(v => `<button class="chip" data-a="bet" data-v="${v}" ${v > S.money ? 'disabled' : ''}>${fmt(v)}</button>`).join('') + (s.tl ? ` <span class="dim">${timer(s)}</span>` : '');
-  } else if (s.phase === 'play') {
-    ctl = s.turn === i ? `<button class="big" data-a="hit">Hit</button><button class="big" data-a="stand">Stand</button>${me.cards.length === 2 ? `<button class="big" data-a="double" ${me.bet > S.money ? 'disabled' : ''}>Double</button>` : ''} ${timer(s)}`
-      : `<span class="dim">${me.bet ? 'Waiting for ' + esc((s.seats[s.turn] || {}).name || 'others') : 'Sitting this hand out'} ${timer(s)}</span>`;
-  } else if (s.phase === 'dealer') ctl = '<span class="dim">Dealer plays…</span>';
-  else ctl = me.res ? `<span class="res ${me.res}">${me.res}${me.win ? ' ' + fmt(me.win) : ''}</span>` : '<span class="dim">Next hand soon…</span>';
-  return `<div class="th"><b>Blackjack</b><span class="dim">${fmt(s.min)}–${fmt(s.max)} · pays 3:2</span><button class="x" data-a="leave">Leave</button></div>
-    <div class="dealer"><span class="lbl">Dealer <b>${s.dealer.length ? tot(s.dealer) : ''}</b></span>${s.dealer.map(c => card(c)).join('')}</div>
-    <div class="seats">${s.seats.map((x, j) => !x ? '' : `<div class="seat ${j === i ? 'me' : ''} ${s.turn === j ? 'turn' : ''}">
-      <div class="nm">${esc(x.name)}</div><div class="cards">${x.cards.map(c => card(c, 'sm')).join('')}</div>
-      <div class="info">${x.cards.length ? '<b>' + tot(x.cards) + '</b> · ' : ''}${x.bet ? fmt(x.bet) : 'no bet'}${x.res ? ` <span class="res ${x.res}">${x.res}</span>` : ''}</div></div>`).join('')}</div>
-    <div class="ctl">${ctl}</div>`;
-}
 
 function pkHTML() {
   const s = G.pk[G.seat.id], i = G.seat.i, me = s.seats[i], hole = G.pkHole[s.id] || [];

@@ -1,18 +1,23 @@
 // Save data, the shared game context, and the catalogues of things to buy.
 const KEY = 'bigmoney.v1';
 const fresh = () => ({
-  name: '', money: 1000, sound: true,
+  name: '', money: 10000, sound: true,
   owned: { hair_short: 1, outfit_tux: 1 },
   look: { skin: 0, hairColor: 0, hair: 'hair_short', outfit: 'outfit_tux', hat: '', eye: '', neck: '', back: '' },
   fish: { up: {}, log: {}, caught: 0 },
-  best: { range: 0 }, stats: { won: 0, spent: 0 }, pend: { bj: 0, pk: 0 }, daily: '',
+  best: { range: 0, course: 0 }, pvp: { w: 0, l: 0, vs: {} }, stats: { won: 0, spent: 0 }, pend: { bj: 0, pk: 0 }, daily: '',
+  bj: bjFresh(), bjHist: [], bjOpts: { hints: false, auto: false },
+  inv: { fish: [], guns: [] },   // your bag: fish to sell at the Tackle Shop, and up to two guns
 });
+export function bjFresh() {
+  return { rounds: 0, hands: 0, wins: 0, losses: 0, pushes: 0, bjs: 0, doubles: 0, dblWins: 0, splits: 0, surr: 0, sideWins: 0, net: 0, best: 0, streak: 0, bestStreak: 0 };
+}
 
 function load() {
   let s = fresh();
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (raw) s = { ...s, ...raw, look: { ...s.look, ...raw.look }, fish: { ...s.fish, ...raw.fish }, best: { ...s.best, ...raw.best }, stats: { ...s.stats, ...raw.stats }, pend: { ...s.pend, ...raw.pend } };
+    if (raw) s = { ...s, ...raw, look: { ...s.look, ...raw.look }, fish: { ...s.fish, ...raw.fish }, best: { ...s.best, ...raw.best }, stats: { ...s.stats, ...raw.stats }, pend: { ...s.pend, ...raw.pend }, bj: { ...s.bj, ...raw.bj }, bjOpts: { ...s.bjOpts, ...raw.bjOpts }, bjHist: Array.isArray(raw.bjHist) ? raw.bjHist : [], pvp: { w: 0, l: 0, vs: {}, ...raw.pvp }, inv: { fish: [], guns: [], ...raw.inv } };
   } catch (e) { /* private mode or bad data: start fresh */ }
   return s;
 }
@@ -126,3 +131,4 @@ export const FISH = [
   { id: 'shark', name: 'Card Shark', r: 'legendary', v: 4000, m: 'fish_d', c: '#7f8fa0', s: 2.8, len: 2.6 },
   { id: 'marlin', name: 'Lucky Sevens Marlin', r: 'legendary', v: 7777, m: 'fish_d', c: '#3a6ae0', s: 3.0, len: 3.0, shiny: 1 },
 ];
+for (const f of FISH) f.v *= 10;   // fishing pays: ten times the old prices

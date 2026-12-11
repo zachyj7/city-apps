@@ -37,7 +37,9 @@ export function openShop(buying = true) {
   let tab = 'outfit';
   const oldCam = { ...G.cam };
   G.cam.dist = 3.6; G.cam.pitch = 0.18; G.cam.yaw = G.pos.r;      // swing round to look at yourself
-  const b = openPanel({ title: buying ? '👔 Style Shop' : '👔 Wardrobe', cls: 'side', close: () => { Object.assign(G.cam, oldCam); } });
+  let prev = null;   // an item you're trying on but don't own: shown on you only, until you buy it or look away
+  const b = openPanel({ title: buying ? '👔 Style Shop' : '👔 Wardrobe', cls: 'side', close: () => { Object.assign(G.cam, oldCam); if (prev) G.me.setLook(S.look); } });
+  const tryOn = () => G.me.setLook(prev ? { ...S.look, [prev.slot]: prev.id } : S.look);
   const apply = () => { save(); G.me.setLook(S.look); G.send({ t: 'look', look: S.look, name: S.name }); };
   const draw = () => {
     const list = tab === 'outfit' ? OUTFITS.map(o => ({ ...o, slot: 'outfit' })) : ITEMS.filter(i => i.slot === tab);
@@ -48,21 +50,29 @@ export function openShop(buying = true) {
     } else {
       const none = tab !== 'outfit' ? `<button class="item ${!S.look[tab] ? 'on' : ''}" data-id=""><span class="tx"><b>None</b></span><span class="pr"></span></button>` : '';
       body = `<div class="list">${none}${list.map(o => {
-        const own = S.owned[o.id] || o.price === 0, on = S.look[tab] === o.id;
-        return `<button class="item ${on ? 'on' : ''} ${!own && !buying ? 'locked' : ''}" data-id="${o.id}"><span class="tx"><b>${o.name}</b><small>${on ? 'Wearing' : own ? 'Owned — tap to wear' : buying ? 'Tap to buy' : 'Sold at the Style Shop'}</small></span><span class="pr">${own ? '✓' : fmt(o.price)}</span></button>`;
+        const own = S.owned[o.id] || o.price === 0, on = S.look[tab] === o.id, pv = prev && prev.id === o.id;
+        return `<button class="item ${on || pv ? 'on' : ''} ${!own && !buying ? 'locked' : ''}" data-id="${o.id}"><span class="tx"><b>${o.name}</b><small>${pv ? 'Trying it on' : on ? 'Wearing' : own ? 'Owned — tap to wear' : 'Tap to try it on'}</small></span><span class="pr">${own ? '✓' : fmt(o.price)}</span></button>`;
       }).join('')}</div>`;
+      if (prev) {
+        const o = list.find(q => q.id === prev.id), short = o.price - S.money;
+        body = `<div class="trybar"><span><b>${o.name}</b> · ${fmt(o.price)}</span>${buying ? `<button class="big gold" data-buy ${short > 0 ? 'disabled' : ''}>${short > 0 ? `Need ${fmt(short)} more` : `Buy ${fmt(o.price)}`}</button>` : '<small>Sold at the Style Shop</small>'}<button class="sm" data-untry>Take it off</button></div>` + body;
+      }
     }
     b.innerHTML = `<div class="tabs">${TABS.map(([k, n]) => `<button class="${k === tab ? 'on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>${body}`;
-    b.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => { tab = x.dataset.tab; draw(); });
+    b.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => { tab = x.dataset.tab; prev = null; tryOn(); draw(); });
+    const by = b.querySelector('[data-buy]'); if (by) by.onclick = () => {
+      const o = list.find(q => q.id === prev.id);
+      if (!canPay(o.price)) return;
+      addMoney(-o.price, true); S.owned[o.id] = 1; sfx('buy'); toast(`Bought ${o.name}`, 'good');
+      S.look[prev.slot] = o.id; prev = null; apply(); draw();
+    };
+    const un = b.querySelector('[data-untry]'); if (un) un.onclick = () => { prev = null; tryOn(); draw(); };
     b.querySelectorAll('[data-skin]').forEach(x => x.onclick = () => { S.look.skin = +x.dataset.skin; apply(); draw(); });
     b.querySelectorAll('[data-hc]').forEach(x => x.onclick = () => { S.look.hairColor = +x.dataset.hc; apply(); draw(); });
     b.querySelectorAll('[data-id]').forEach(x => x.onclick = () => {
       const id = x.dataset.id, o = list.find(q => q.id === id);
-      if (o && !S.owned[id] && o.price > 0) {
-        if (!buying) return toast('Visit the Style Shop to buy that');
-        if (!canPay(o.price)) return;
-        addMoney(-o.price, true); S.owned[id] = 1; sfx('buy'); toast(`Bought ${o.name}`, 'good');
-      }
+      if (o && !S.owned[id] && o.price > 0) { prev = { slot: tab, id }; tryOn(); sfx('click'); return draw(); }   // try before you buy
+      prev = null;
       S.look[tab] = id; apply(); draw();
     });
   };
@@ -74,14 +84,14 @@ export function openCashier() {
   const today = new Date().toDateString();
   const b = openPanel({ title: '💵 Cashier', cls: 'small' });
   const draw = () => {
-    const daily = S.daily !== today, broke = S.money < 100;
+    const daily = S.daily !== today, broke = S.money < 1000;
     b.innerHTML = `<p>Balance <b class="gold">${fmt(S.money)}</b></p>
       <p class="dim">Won all time ${fmt(S.stats.won)} · spent ${fmt(S.stats.spent)} · fish caught ${S.fish.caught} · best range score ${S.best.range}</p>
       <button class="big gold" id="daily" ${daily ? '' : 'disabled'}>${daily ? 'Collect daily $1,000' : 'Daily bonus collected'}</button>
-      <button class="big" id="comp" ${broke ? '' : 'disabled'}>${broke ? 'Down on your luck? Take $250' : 'House comp (only when under $100)'}</button>
+      <button class="big" id="comp" ${broke ? '' : 'disabled'}>${broke ? 'Down on your luck? Take $2,500' : 'House comp (only when under $1,000)'}</button>
       <p class="dim">Tip: the range and the pond both pay, no stake needed.</p>`;
     b.querySelector('#daily').onclick = () => { S.daily = today; addMoney(1000); sfx('win'); draw(); };
-    b.querySelector('#comp').onclick = () => { addMoney(250); sfx('coin'); draw(); };
+    b.querySelector('#comp').onclick = () => { if (S.money >= 1000) return; addMoney(2500); sfx('coin'); draw(); };
   };
   draw();
 }

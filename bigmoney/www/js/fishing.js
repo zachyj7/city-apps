@@ -18,7 +18,7 @@ export function initFishing() {
   $('#fExit').onclick = exitFishing;
 }
 export function fishKey(code, down) {
-  if (code === 'Space' || code === 'KeyE') press(down);
+  if (code === 'KeyE') press(down);   // Space jumps
   else if (down && code === 'Escape') exitFishing();
 }
 
@@ -46,6 +46,7 @@ export function exitFishing() {
   F.on = false;
   G.scene.remove(bobber); G.scene.remove(line);
   if (show) { G.scene.remove(show.o); show = null; }
+  if (G.me.held) G.me.held.visible = true;
   G.me.hold('');
   G.mode = 'walk'; G.anim = 0;
   G.pos.x += 0.5;
@@ -67,7 +68,7 @@ function press(down) {
   if (!F.on) return;
   F.held = down;
   if (down) {
-    if (F.phase === 'idle' || F.phase === 'done') { if (show) { G.scene.remove(show.o); show = null; } F.phase = 'charge'; F.power = 0; F.dir = 1; hud('Let go to cast.'); }
+    if (F.phase === 'idle' || F.phase === 'done') { if (show) { G.scene.remove(show.o); if (!show.back) Object.assign(G.cam, { yaw: show.yaw0, dist: show.dist0, pitch: show.pitch0 }); show = null; G.anim = 2; if (G.me.held) G.me.held.visible = true; } F.phase = 'charge'; F.power = 0; F.dir = 1; hud('Let go to cast.'); }
     else if (F.phase === 'wait') { F.phase = 'idle'; G.scene.remove(bobber); hud('Reeled in. Hold to cast again.'); }
     else if (F.phase === 'bite') { F.phase = 'reel'; F.tension = 0.25; F.surge = 0; F.surgeIn = 1 + Math.random(); sfx('hit'); hud(`Something's on! Hold to reel, ease off when the line turns red.`); }
   } else if (F.phase === 'charge') cast();
@@ -100,7 +101,7 @@ function land() {
   const dbl = up('gear3') && f.r !== 'junk' && Math.random() < 0.2;
   const val = Math.max(1, Math.round(f.v * size * sell)) * (dbl ? 2 : 1);
   const lb = (f.len * size * (f.r === 'junk' ? 1 : 3.2) * (0.8 + f.s * 0.5)).toFixed(1);
-  addMoney(val);
+  S.inv.fish.push({ id: f.id, name: f.name, r: f.r, lb: +lb, val, at: Date.now() });   // into your bag; sell it at the Tackle Shop
   S.fish.caught++;
   const lg = S.fish.log[f.id] || (S.fish.log[f.id] = { n: 0, best: 0 });
   const first = lg.n === 0;
@@ -113,13 +114,14 @@ function land() {
   o.scale.setScalar(f.len * size * 1.1);
   o.position.copy(bobber.position);
   G.scene.add(o);
-  show = { o, t: 0, from: bobber.position.clone() };
+  show = { o, t: 0, from: bobber.position.clone(), yaw0: G.cam.yaw, dist0: G.cam.dist, pitch0: G.cam.pitch };
   G.scene.remove(bobber);
   F.phase = 'done';
-  hud(`<span style="color:${RARITY[f.r]}">${f.r.toUpperCase()}</span> <b>${esc(f.name)}</b> · ${lb} lb · sold for <b>${fmt(val)}</b>${dbl ? ' (double catch!)' : ''}${first ? ' · NEW' : ''}`);
+  hud(`<span style="color:${RARITY[f.r]}">${f.r.toUpperCase()}</span> <b>${esc(f.name)}</b> · ${lb} lb · worth <b>${fmt(val)}</b>${dbl ? ' (double catch!)' : ''}${first ? ' · NEW' : ''} · into your 🎒`);
   if (f.r === 'legendary' || f.r === 'epic') G.send({ t: 'ev', k: 'say', v: `caught a ${f.r} ${f.name} worth ${fmt(val)}!` });
 }
 
+export const fishTest = { land: () => { F.fish = pickFish(); if (!bobber.parent) G.scene.add(bobber); bobber.position.set(F.sp.x - 3, G.layout.fish.water.y, F.sp.z); land(); } };   // for scripted tests
 function splash(p) {
   sfx('splash');
   const m = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 20), new THREE.MeshBasicMaterial({ color: '#e8fbff', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
@@ -171,12 +173,23 @@ export function updateFishing(dt) {
     else if (F.dist <= 0.4) { ui.classList.remove('shake'); land(); }
   }
   if (show) {
+    // the catch flies out of the water into your hands, you hold it up, and the camera swings round to see it
     show.t += dt;
-    const k = Math.min(1, show.t / 0.7), hand = tip.getWorldPosition(new THREE.Vector3());
-    const dst = new THREE.Vector3(G.pos.x - 1.0, 1.7, G.pos.z);
+    const P = G.pos, fx = Math.sin(P.r), fz = Math.cos(P.r);
+    const k = Math.min(1, show.t / 0.7), dst = new THREE.Vector3(P.x + fx * 0.55, 1.3, P.z + fz * 0.55);
     show.o.position.lerpVectors(show.from, dst, k); show.o.position.y += Math.sin(k * Math.PI) * 1.2;
-    show.o.rotation.y += dt * 2.4;
-    void hand;
+    const showing = show.t < 4;
+    if (k < 1) show.o.rotation.y += dt * 6;
+    else if (showing) { show.o.rotation.set(0, P.r + Math.PI / 2, Math.sin(show.t * 5) * 0.1); if (!show.sized) { show.sized = true; show.o.scale.setScalar(Math.min(show.o.scale.x, 1.15)); } }
+    G.anim = showing && k >= 1 ? 14 : 2;
+    G.me.held && (G.me.held.visible = !(showing && k >= 1));
+    const C = G.cam, c = Math.min(1, dt * 3);
+    if (showing) {
+      C.yaw = C.yaw + (((P.r - C.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * c; C.dist += (2.4 - C.dist) * c; C.pitch += (0.1 - C.pitch) * c;
+    } else if (!show.back) {
+      show.back = true; Object.assign(C, { yaw: show.yaw0, dist: show.dist0, pitch: show.pitch0 });
+      G.scene.remove(show.o); show = null;
+    }
   }
   // the line: rod tip to bobber with a little sag
   const on = ['cast', 'wait', 'bite', 'reel'].includes(F.phase);
@@ -191,7 +204,7 @@ export function updateFishing(dt) {
 
 // ---------------------------------------------------------------- tackle shop
 export function openTackle() {
-  let tab = 'tree';
+  let tab = S.inv.fish.length ? 'sell' : 'tree';
   const b = openPanel({ title: '🎣 Tackle Shop', cls: 'wide' });
   const CW = 150, RH = 104, X0 = 12, Y0 = 34;
   const draw = () => {
@@ -204,11 +217,19 @@ export function openTackle() {
         ${BRANCHES.map((n, i) => `<div class="bh" style="left:${X0 + i * CW}px">${n}</div>`).join('')}
         ${UPGRADES.map(u => { const own = up(u.id), ok = u.req.every(up); return `<button class="node ${own ? 'own' : ok ? 'ok' : 'lock'}" data-u="${u.id}" style="left:${X0 + u.col * CW}px;top:${Y0 + u.row * RH}px"><b>${u.name}</b><small>${u.d}</small><span>${own ? 'Owned' : fmt(u.price)}</span></button>`; }).join('')}
       </div></div>`;
+    } else if (tab === 'sell') {
+      const bag = S.inv.fish, total = bag.reduce((a, f) => a + f.val, 0);
+      body = bag.length ? `<div class="row"><button class="big gold" data-sellall>Sell all ${bag.length} for ${fmt(total)}</button></div>
+        <div class="list">${bag.map((f, i) => `<div class="item"><span class="tx"><b style="color:${RARITY[f.r]}">${esc(f.name)}</b><small>${f.r} · ${f.lb} lb</small></span><button class="sm" data-sell="${i}">Sell ${fmt(f.val)}</button></div>`).join('')}</div>`
+        : '<p class="dim">Your bag has no fish in it. Go catch some off the pier!</p>';
     } else {
       body = `<div class="list">${FISH.map(f => { const l = S.fish.log[f.id]; return `<div class="item ${l ? '' : 'locked'}"><span class="tx"><b style="color:${RARITY[f.r]}">${l ? f.name : '???'}</b><small>${f.r}${l ? ` · caught ${l.n} · best ${l.best} lb` : ''}</small></span><span class="pr">${l ? '~' + fmt(f.v) : ''}</span></div>`; }).join('')}</div>`;
     }
-    b.innerHTML = `<div class="tabs"><button class="${tab === 'tree' ? 'on' : ''}" data-tab="tree">Upgrades</button><button class="${tab === 'log' ? 'on' : ''}" data-tab="log">Fish log (${Object.keys(S.fish.log).length}/${FISH.length})</button><span class="bal">${fmt(S.money)}</span></div>${body}`;
+    b.innerHTML = `<div class="tabs"><button class="${tab === 'sell' ? 'on' : ''}" data-tab="sell">Sell fish (${S.inv.fish.length})</button><button class="${tab === 'tree' ? 'on' : ''}" data-tab="tree">Upgrades</button><button class="${tab === 'log' ? 'on' : ''}" data-tab="log">Fish log (${Object.keys(S.fish.log).length}/${FISH.length})</button><span class="bal">${fmt(S.money)}</span></div>${body}`;
     b.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => { tab = x.dataset.tab; draw(); });
+    const sell = list => { const v = list.reduce((a, f) => a + f.val, 0); S.inv.fish = S.inv.fish.filter(f => !list.includes(f)); addMoney(v); sfx('win'); toast(`Sold for ${fmt(v)}`, 'good'); draw(); };
+    const all = b.querySelector('[data-sellall]'); if (all) all.onclick = () => sell(S.inv.fish.slice());
+    b.querySelectorAll('[data-sell]').forEach(x => x.onclick = () => sell([S.inv.fish[+x.dataset.sell]]));
     b.querySelectorAll('[data-u]').forEach(x => x.onclick = () => {
       const u = UPGRADES.find(q => q.id === x.dataset.u);
       if (up(u.id)) return;

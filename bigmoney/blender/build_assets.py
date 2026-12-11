@@ -1,6 +1,7 @@
 """Big Money - every model in the game is built here, in Blender.
 
-Run:  blender --background --python bigmoney/blender/build_assets.py
+Run:  blender --background --python bigmoney/blender/build_assets.py [-- --retex] [-- --preview]
+Textures come from textures.py, rendered by Blender into blender/tex/ the first time (or again with --retex).
 Writes:
   bigmoney/www/assets/casino.glb   the whole building (static)
   bigmoney/www/assets/props.glb    things the game moves: avatar parts, clothes, rifle, rod, fish, targets
@@ -22,6 +23,9 @@ C = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # game (y
 ZY = Matrix.Rotation(-pi / 2, 4, 'X')  # primitives are built along z; stand them up along y
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+sys.path.insert(0, HERE)
+import textures as TX  # noqa: E402
+TX.build('--retex' in sys.argv)
 
 # ------------------------------------------------------------------ materials
 MATS = {}
@@ -50,6 +54,20 @@ def mat(name, hexc, rough=0.7, metal=0.0, emit=None, es=1.0, alpha=1.0):
         b.inputs['Alpha'].default_value = alpha
     m.diffuse_color = (*hexrgb(hexc), 1)
     MATS[name] = m
+    tex = TX.SURFACES.get(name) or ((TX.PRINTS[name], None, 0) if name in TX.PRINTS else None)
+    if tex:
+        nt = m.node_tree
+        it = nt.nodes.new('ShaderNodeTexImage')
+        it.image = bpy.data.images.load(TX.path(tex[0]), check_existing=True)
+        nt.links.new(it.outputs['Color'], b.inputs['Base Color'])
+        if tex[1]:
+            ni = nt.nodes.new('ShaderNodeTexImage')
+            ni.image = bpy.data.images.load(TX.path(tex[1]), check_existing=True)
+            ni.image.colorspace_settings.name = 'Non-Color'
+            nm = nt.nodes.new('ShaderNodeNormalMap')
+            nm.inputs['Strength'].default_value = 0.8
+            nt.links.new(ni.outputs['Color'], nm.inputs['Color'])
+            nt.links.new(nm.outputs['Normal'], b.inputs['Normal'])
 
 
 for a in [
@@ -82,11 +100,14 @@ for a in [
     ('cape_red', '#b0122a', .7), ('wing_gold', '#ffe08a', .35, .6, '#ffc23a', .6), ('ice', '#bff4ff', .1, .4, '#7fe8ff', 1.2),
     ('visor', '#55e6ff', .2, 0, '#2fd8ff', 2.5), ('hat_brown', '#7a4a22', .8), ('hat_grey', '#55585f', .8), ('hat_olive', '#5f6b36', .85),
     ('mohawk', '#ff4fa3', .5, 0, '#ff2f92', 1.5),
-    ('gun_tan', '#8f8058', .6), ('gun_black', '#17171a', .45, .3), ('gun_metal', '#3c4046', .3, .9), ('lens', '#3050c0', .05, .5, '#2040ff', .6),
+    ('gun_tan', '#8f8058', .6), ('olive', '#4d5a32', .7), ('gun_black', '#17171a', .45, .3), ('gun_metal', '#3c4046', .3, .9), ('lens', '#3050c0', .05, .5, '#2040ff', .6),
     ('cork', '#b98a56', .9), ('rod_blank', '#2a2a30', .35, .2), ('fish_body', '#7fa8c8', .35, .1), ('fish_fin', '#4f7a9a', .45), ('fish_eye', '#ffffff', .3),
-    ('tgt_white', '#f4f1ea', .8), ('tgt_red', '#d9202a', .7), ('tgt_gold', '#ffd24a', .4, 0, '#ffb81a', .8),
+    ('lip', '#b0525a', .6), ('rust', '#8a4a24', .85, .2), ('sky', '#a9d4ef', 1, 0, '#a9d4ef', 1.0), ('pipe_yellow', '#d9a21a', .5, .3), ('shoe_sole', '#1a1416', .9), ('tgt_white', '#f4f1ea', .8), ('tgt_tan', '#c49a5c', .85), ('tgt_civ', '#3f6fc4', .8), ('tgt_red', '#d9202a', .7), ('tgt_gold', '#ffd24a', .4, 0, '#ffb81a', .8),
     ('drink_liquid', '#ffb030', .2, 0, '#ff9a10', .8),
-]:
+    # printed felts and chips (images from textures.py)
+    ('bjfelt_green', '#ffffff', .95), ('bjfelt_red', '#ffffff', .95), ('pkfelt_blue', '#ffffff', .95), ('pkfelt_purple', '#ffffff', .95),
+    ('chip_face', '#ffffff', .35), ('acrylic', '#d8eef5', .05, 0, None, 1, .3), ('card_white', '#f4f1e8', .5), ('card_red', '#a3162c', .5),
+] + [('chip_%d' % v, body, .35) for v, body, _ in TX.CHIPS] + [('chipspot_%d' % v, spot, .35) for v, _, spot in TX.CHIPS]:
     mat(*a)
 
 # ------------------------------------------------------------------ layout written for the game
@@ -165,7 +186,8 @@ class B:
             f.material_index = i
             f.smooth = True
 
-    def prism(s, pts, y0, y1, m, smooth=False):
+    def prism(s, pts, y0, y1, m, smooth=False, face=None, rect=None):
+        """Extrude a floor-plan outline. face: a material for the top face only, whose UVs span rect (x0, z0, x1, z1)."""
         M = s._loc(0, 0, 0)
         bot = [s.bm.verts.new(M @ Vector((px, y0, pz))) for px, pz in pts]
         top = [s.bm.verts.new(M @ Vector((px, y1, pz))) for px, pz in pts]
@@ -177,6 +199,12 @@ class B:
         for f in caps + sides:
             f.material_index = i
             f.smooth = smooth and f in sides
+        if face:
+            caps[0].material_index = s.mi(face)
+            x0, z0, x1, z1 = rect
+            for l in caps[0].loops:
+                px, pz = pts[top.index(l.vert)]
+                l[s.uv].uv = ((px - x0) / (x1 - x0), (z1 - pz) / (z1 - z0))
 
     def plane(s, x1, z1, x2, z2, y, m, uvs=1.0, up=True):
         M = C @ s.st[-1]
@@ -202,6 +230,8 @@ class B:
         dg.update()
         me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
         me.transform(s._loc(x, y, z, ry, rx))
+        while me.uv_layers:  # one UV map per object, ours: textures read it
+            me.uv_layers.remove(me.uv_layers[0])
         before = set(s.bm.faces)
         s.bm.from_mesh(me)
         i = s.mi(m)
@@ -213,7 +243,72 @@ class B:
         bpy.data.curves.remove(cu)
         bpy.data.meshes.remove(me)
 
+    def boxuv(s):
+        """Textured surfaces get world-space box-projected UVs, so the tile size is the same on every object."""
+        s.bm.normal_update()
+        idx = {i: TX.SURFACES[n][2] for i, n in enumerate(s.mats) if n in TX.SURFACES}
+        for f in s.bm.faces:
+            t = idx.get(f.material_index)
+            if not t:
+                continue
+            nx, ny, nz = (abs(c) for c in f.normal)
+            for l in f.loops:
+                co = l.vert.co
+                uv = (co.x, co.y) if nz >= nx and nz >= ny else (co.y, co.z) if nx >= ny else (co.x, co.z)
+                l[s.uv].uv = (uv[0] / t, uv[1] / t)
+
+    def sweep(s, path, prof, m, closed=False, caps=True):
+        """Sweep a cross-section along a path on the floor plan. path: [(x, z)]; prof: [(out, y)] where out is the
+        distance outward from the path (to the path's right)."""
+        M = s._loc(0, 0, 0)
+        n = len(path)
+        rows = []
+        for i in range(n):
+            pa, pb = path[max(0, i - 1)] if not closed else path[i - 1], path[min(n - 1, i + 1)] if not closed else path[(i + 1) % n]
+            tx, tz = pb[0] - pa[0], pb[1] - pa[1]
+            d = math.hypot(tx, tz) or 1
+            ox, oz = tz / d, -tx / d
+            rows.append([s.bm.verts.new(M @ Vector((path[i][0] + ox * o, y, path[i][1] + oz * o))) for o, y in prof])
+        fs = []
+        k = len(prof)
+        for i in range(n if closed else n - 1):
+            a, c = rows[i], rows[(i + 1) % n]
+            for j in range(k - 1):
+                fs.append(s.bm.faces.new((a[j], a[j + 1], c[j + 1], c[j])))
+        if caps and not closed:
+            fs.append(s.bm.faces.new(rows[0]))
+            fs.append(s.bm.faces.new(rows[-1][::-1]))
+        bmesh.ops.recalc_face_normals(s.bm, faces=fs)
+        i = s.mi(m)
+        for f in fs:
+            f.material_index = i
+            f.smooth = len(f.verts) == 4
+
+    def chip(s, v, r=0.023, h=0.0055, segs=48):
+        """A casino chip standing on its face, centred on the origin. Faces map onto the chip atlas."""
+        n = [c[0] for c in TX.CHIPS].index(v)
+        cu, cv = (n % 4 + 0.5) / 4, (1.5 - n // 4) / 2
+        M = s._loc(0, 0, 0)
+        ring = lambda y: [s.bm.verts.new(M @ Vector((r * math.cos(2 * pi * i / segs), y, r * math.sin(2 * pi * i / segs)))) for i in range(segs)]
+        bot, top = ring(-h / 2), ring(h / 2)
+        ft, fb = s.bm.faces.new(top), s.bm.faces.new(bot[::-1])
+        side = [s.bm.faces.new((bot[i], bot[(i + 1) % segs], top[(i + 1) % segs], top[i])) for i in range(segs)]
+        bmesh.ops.recalc_face_normals(s.bm, faces=[ft, fb] + side)
+        fi = s.mi('chip_face')
+        for f in (ft, fb):
+            f.material_index = fi
+            for l in f.loops:
+                a = 2 * pi * (top.index(l.vert) if l.vert in top else bot.index(l.vert)) / segs
+                l[s.uv].uv = (cu + 0.125 * math.cos(a), cv - 0.25 * math.sin(a))
+        body, spot = s.mi('chip_%d' % v), s.mi('chipspot_%d' % v)
+        for i, f in enumerate(side):
+            a = 2 * pi * (i + 0.5) / segs
+            near = min(abs((a - 2 * pi * k / 8 + pi) % (2 * pi) - pi) for k in range(8))
+            f.material_index = spot if near < 0.16 else body
+            f.smooth = True
+
     def done(s, loc=None):
+        s.boxuv()
         me = bpy.data.meshes.new(s.name)
         s.bm.to_mesh(me)
         s.bm.free()
@@ -234,11 +329,21 @@ def arc(cx, cz, R, a0, a1, n):
 
 
 # ------------------------------------------------------------------ shared furniture
-def stool(b, x, z, seat='leather_red', h=0.7):
-    b.cyl(x, 0.02, z, 0.22, 0.04, 'chrome')
-    b.cyl(x, h / 2, z, 0.035, h, 'chrome', segs=8)
-    b.cyl(x, h, z, 0.2, 0.1, seat)
-    b.ring(x, 0.28, z, 0.15, 0.012, 'chrome', segs=12, tube=4)
+def stool(b, x, z, seat='leather_red', h=0.7, back=None):
+    """A padded bar stool. back: the direction (radians, as in arc()) its low backrest sits on."""
+    b.cyl(x, 0.015, z, 0.24, 0.03, 'chrome', segs=20, r2=0.22)
+    b.cyl(x, 0.05, z, 0.07, 0.05, 'chrome', segs=12, r2=0.045)
+    b.cyl(x, h / 2, z, 0.032, h, 'chrome', segs=10)
+    b.ring(x, 0.3, z, 0.17, 0.012, 'gold', segs=20, tube=6)
+    b.cyl(x, h - 0.045, z, 0.12, 0.03, 'chrome', segs=14)
+    b.cyl(x, h, z, 0.205, 0.07, seat, segs=22)
+    b.sph(x, h + 0.035, z, 0.2, seat, sy=0.18, u=22, v=6)
+    b.ring(x, h - 0.03, z, 0.205, 0.01, 'gold', segs=22, tube=5)
+    if back is not None:
+        b.sweep(arc(x, z, 0.2, back - 0.85, back + 0.85, 11),
+                [(-0.025, h + 0.05), (0.025, h + 0.05), (0.03, h + 0.3), (0.0, h + 0.34), (-0.03, h + 0.3), (-0.025, h + 0.05)], seat)
+        for d in (-0.6, 0.6):
+            b.cyl(x + 0.19 * math.sin(back + d), h + 0.06, z + 0.19 * math.cos(back + d), 0.01, 0.1, 'chrome', segs=6)
 
 
 def chair(b, x, z, rot):
@@ -454,27 +559,61 @@ tb = B('tables')
 
 
 def bj_table(b, tid, x, z, rot, felt, mn, mx):
+    """Dealer on the straight side (-z), five players round the curve (+z). The felt's print comes from textures.py."""
     seats = []
+    FY = 0.9  # felt height
     with b.at(x, 0, z, ry=rot):
-        b.prism(arc(0, 0, 1.7, -pi / 2, pi / 2, 15) + [(1.7, -0.6), (-1.7, -0.6)], 0.82, 0.95, 'leather')
-        b.prism(arc(0, 0, 1.5, -pi / 2, pi / 2, 15) + [(1.5, -0.48), (-1.5, -0.48)], 0.86, 0.965, felt)
-        b.box(0, 0.41, 0.25, 1.7, 0.82, 0.55, 'wood_dark')
-        b.box(0, 0.05, 0.25, 2.0, 0.1, 0.8, 'gold')
-        b.box(0, 0.98, -0.25, 0.7, 0.03, 0.2, 'black')
-        for i, m in enumerate(('red', 'green', 'blue', 'white', 'black', 'gold')):
-            b.cyl(-0.27 + i * 0.108, 1.01, -0.25, 0.045, 0.05, m, segs=8)
-        b.box(1.0, 1.02, -0.2, 0.22, 0.12, 0.3, 'black', ry=0.3)
-        b.box(-1.05, 0.99, -0.2, 0.2, 0.05, 0.28, 'red')
-        b.text('BLACKJACK PAYS 3 TO 2', 0, 0.968, 0.42, 0.11, 'gold', rx=-pi / 2, depth=0.006)
-        for a in (-64, -32, 0, 32, 64):
+        # body: two pedestals, a wooden apron with a gold strip, the printed felt
+        for sx in (-0.75, 0.75):
+            b.cyl(sx, 0.32, 0.15, 0.15, 0.6, 'wood_dark', segs=16)
+            b.cyl(sx, 0.025, 0.15, 0.36, 0.05, 'gold', segs=20, r2=0.32)
+            b.cyl(sx, 0.6, 0.15, 0.22, 0.04, 'gold', segs=16)
+        b.prism(arc(0, 0, 1.55, -pi / 2, pi / 2, 40) + [(1.55, -0.62), (-1.55, -0.62)], 0.62, FY - 0.04, 'wood_dark')
+        b.prism(arc(0, 0, 1.575, -pi / 2, pi / 2, 40) + [(1.575, -0.64), (-1.575, -0.64)], 0.6, 0.64, 'gold')
+        b.prism(arc(0, 0, 1.5, -pi / 2, pi / 2, 48) + [(1.5, -0.48), (-1.5, -0.48)], FY - 0.04, FY, felt,
+                face='bjfelt_' + felt.split('_')[1], rect=(-1.5, -0.48, 1.5, 1.5))
+        # padded leather armrest round the players' side
+        rail = [(-1.6, -0.5)] + arc(0, 0, 1.6, -pi / 2, pi / 2, 44) + [(1.6, -0.5)]
+        b.sweep(rail, [(0.1, FY - 0.04), (0.1, FY), (0.065, FY + 0.05), (0.0, FY + 0.075), (-0.065, FY + 0.07), (-0.115, FY + 0.04),
+                       (-0.13, FY), (-0.115, FY - 0.04), (-0.07, FY - 0.06), (0.1, FY - 0.06)], 'leather')
+        b.sweep([(-1.72, -0.52)] + arc(0, 0, 1.72, -pi / 2, pi / 2, 44) + [(1.72, -0.52)], [(0.0, FY - 0.05), (0.0, FY - 0.03), (-0.01, FY - 0.03), (-0.01, FY - 0.05)], 'gold')
+        # dealer's ledge, chip tray, shoe, discard holder, limit sign
+        b.box(0, FY + 0.02, -0.56, 3.3, 0.08, 0.17, 'wood_dark')
+        b.box(0, FY + 0.062, -0.56, 3.3, 0.006, 0.17, 'gold')
+        b.box(0, FY + 0.006, -0.3, 0.86, 0.012, 0.24, 'metal_dark')
+        b.box(0, FY + 0.03, -0.185, 0.86, 0.05, 0.012, 'chrome')
+        b.box(0, FY + 0.03, -0.415, 0.86, 0.05, 0.012, 'chrome')
+        for sx in (-0.43, 0.43):
+            b.box(sx, FY + 0.03, -0.3, 0.012, 0.05, 0.24, 'chrome')
+        for i, (v, _, _) in enumerate(reversed(TX.CHIPS)):
+            for k in range(2):
+                b.cyl(-0.36 + i * 0.12 + k * 0.05, FY + 0.03, -0.3, 0.022, 0.2, 'chip_%d' % v, segs=12, rx=pi / 2)
+        with b.at(0.98, FY, -0.26, ry=-0.45):
+            b.box(0, 0.055, 0, 0.17, 0.11, 0.34, 'black')
+            b.box(0, 0.115, 0.0, 0.175, 0.01, 0.345, 'gold')
+            b.box(0, 0.09, 0.01, 0.13, 0.07, 0.29, 'card_white', rx=-0.12)
+            b.box(0, 0.125, 0.12, 0.13, 0.004, 0.09, 'card_red', rx=-0.25)
+            b.box(0, 0.06, 0.175, 0.16, 0.1, 0.012, 'acrylic', rx=0.3)
+        with b.at(-0.98, FY, -0.26, ry=0.45):
+            b.box(0, 0.006, 0, 0.17, 0.012, 0.13, 'acrylic')
+            b.box(0, 0.06, -0.06, 0.17, 0.12, 0.01, 'acrylic')
+            for sx in (-0.08, 0.08):
+                b.box(sx, 0.06, 0, 0.01, 0.12, 0.13, 'acrylic')
+            b.box(0, 0.035, -0.01, 0.13, 0.05, 0.09, 'card_white')
+            b.box(0, 0.062, -0.01, 0.13, 0.004, 0.09, 'card_red')
+        with b.at(-0.55, FY, -0.47):
+            b.box(0, 0.06, 0, 0.3, 0.11, 0.02, 'black', rx=-0.25)
+            b.box(0, 0.06, 0.003, 0.31, 0.12, 0.016, 'gold', rx=-0.25)
+            b.text('$%s - $%s' % (f'{mn:,}', f'{mx:,}'), 0, 0.068, 0.017, 0.035, 'white', rx=-0.25, depth=0.002)
+            b.text('BLACKJACK', 0, 0.03, 0.026, 0.02, 'gold', rx=-0.25, depth=0.002)
+        for a in TX.BJ_SEATS:
             a = math.radians(a)
-            b.ring(math.sin(a) * 1.12, 0.967, math.cos(a) * 1.12, 0.13, 0.008, 'gold', segs=12, tube=4)
             lx, lz = math.sin(a) * 2.08, math.cos(a) * 2.08
-            stool(b, lx, lz)
+            stool(b, lx, lz, back=a)
             wx, wz = rot2(lx, lz, rot)
-            seats.append({'x': round(x + wx, 2), 'z': round(z + wz, 2), 'rot': round(math.atan2(-wx, -wz), 3)})
+            seats.append({'x': round(x + wx, 2), 'z': round(z + wz, 2), 'rot': round(math.atan2(-wx, -wz), 3), 'a': round(a, 4)})
     dx, dz = rot2(0, -1.15, rot)
-    L['bj'].append({'id': tid, 'x': x, 'z': z, 'rot': rot, 'min': mn, 'max': mx, 'seatH': 0.75, 'seats': seats})
+    L['bj'].append({'id': tid, 'x': x, 'z': z, 'rot': rot, 'min': mn, 'max': mx, 'seatH': 0.75, 'feltY': FY, 'seats': seats})
     L['npcs'].append({'x': round(x + dx, 2), 'z': round(z + dz, 2), 'rot': rot, 'look': 'dealer', 'name': 'Dealer'})
     L['interact'].append({'t': 'bj', 'id': tid, 'x': x, 'z': z, 'r': 3.5})
     cir(x, z, 2.3)
@@ -486,12 +625,14 @@ def pk_table(b, tid, x, z, felt, sb, bb, mn, mx):
         return arc(a, 0, R, 0, pi, 9) + arc(-a, 0, R, pi, 2 * pi, 9)
     seats = []
     with b.at(x, 0, z):
-        b.prism(stad(1.08), 0.7, 0.82, 'leather')
-        b.prism(stad(0.9), 0.74, 0.835, felt)
+        b.prism(stad(1.0), 0.6, 0.79, 'wood_dark')
+        b.prism(stad(1.02), 0.58, 0.61, 'gold')
+        b.prism(stad(0.9), 0.79, 0.835, felt, face='pkfelt_' + felt.split('_')[1], rect=(-1.8, -0.9, 1.8, 0.9))
+        b.sweep(stad(0.99), [(0.09, 0.795), (0.09, 0.835), (0.055, 0.875), (0.0, 0.89), (-0.055, 0.882), (-0.1, 0.855), (-0.115, 0.82),
+                             (-0.1, 0.785), (-0.06, 0.77), (0.09, 0.77), (0.09, 0.795)], 'leather', closed=True)
         for sx in (-.85, .85):
             b.cyl(sx, 0.36, 0, 0.22, 0.72, 'wood_dark')
             b.cyl(sx, 0.04, 0, 0.5, 0.08, 'gold', segs=14)
-        b.text('BIG MONEY', 0, 0.838, 0.48, 0.16, 'gold', rx=-pi / 2, depth=0.006)
         b.box(0, 0.85, -0.62, 0.5, 0.03, 0.16, 'black')
         for i, m in enumerate(('red', 'green', 'blue', 'white')):
             b.cyl(-0.17 + i * 0.113, 0.875, -0.62, 0.045, 0.04, m, segs=8)
@@ -640,8 +781,10 @@ L['interact'].append({'t': 'cashier', 'x': 16.5, 'z': 15.25, 'r': 1.9})
 WORLD.append(cs.done())
 
 # ================================================================== QUICKSCOPE RANGE
+# The armory (inside the casino's north-east corner) and, through the gate in the east wall, the course: a yard,
+# a long lane, and a building of rooms to clear on the way back. Targets pop up as you reach each trigger line.
 rg = B('range')
-rg.plane(12.5, -17.9, 21.5, -8.2, 0.02, 'rubber')
+rg.plane(12.5, -17.9, 22.0, -8.2, 0.02, 'rubber')
 for z in (-8.25, -17.85):
     rg.box(17, 0.03, z, 9, 0.03, 0.12, 'yellow')
 rg.box(12.5, 0.03, -13, 0.12, 0.03, 9.7, 'yellow')
@@ -649,95 +792,221 @@ rg.box(17.8, 0.55, -8.0, 8.4, 1.1, 0.3, 'concrete')
 rg.box(17.8, 1.85, -8.0, 8.4, 1.5, 0.06, 'glass')
 rg.box(17.8, 2.63, -8.0, 8.4, 0.08, 0.2, 'metal_dark')
 col(13.6, -8.17, 22, -7.83)
-rg.box(21.95, 0.52, -13, 0.9, 1.04, 10, 'metal_dark')
-rg.box(21.95, 1.06, -13, 1.0, 0.05, 10, 'rubber')
-col(21.45, -18, 22.5, -8)
-BZ = [-16.4, -13.0, -9.6]
-for z in (-18.0, -14.7, -11.3, -8.0):
-    rg.box(21.0, 1.3, z, 2.0, 2.6, 0.1, 'metal_dark')
-    rg.box(20.0, 1.3, z, 0.06, 2.6, 0.14, 'yellow')
-    col(20.0, z - 0.07, 22, z + 0.07)
-for i, z in enumerate(BZ):
-    rg.text(str(i + 1), 21.95, 3.0, z, 0.35, 'neon_green', ry=-pi / 2)
-    L['interact'].append({'t': 'range', 'i': i, 'x': 20.6, 'z': z, 'r': 1.5})
-# rifle rack and bench on the north wall
-rg.box(16.5, 1.9, -17.85, 4.2, 1.6, 0.1, 'wood')
-for i in range(3):
-    y = 1.4 + i * 0.5
-    rg.box(16.5, y, -17.74, 1.3, 0.07, 0.05, 'gun_tan')
-    rg.cyl(15.55, y + 0.01, -17.74, 0.014, 0.7, 'gun_metal', segs=5, rz=pi / 2)
-    rg.cyl(16.5, y + 0.09, -17.74, 0.03, 0.34, 'gun_black', segs=6, rz=pi / 2)
-    rg.box(17.3, y - 0.02, -17.74, 0.3, 0.13, 0.04, 'gun_black')
-rg.box(14.2, 0.45, -17.4, 1.6, 0.9, 0.7, 'metal_dark')
-for i in range(4):
-    rg.box(13.7 + i * 0.32, 0.98, -17.4, 0.24, 0.14, 0.34, ['green', 'gun_tan', 'green', 'red'][i])
-# the annex the bullets fly down
-RX1, RX2, RZ1, RZ2, RH = 22.5, 60, -18, -8, 5
-rg.plane(RX1, RZ1, RX2, RZ2, 0, 'concrete', 0.5)
-rg.plane(RX1, RZ1, RX2, RZ2, RH, 'ceiling', 1, up=False)
-wall(rg, RX1, RZ1 - .25, RX2 + .5, RZ1 - .25, y1=RH, m='concrete')
-wall(rg, RX1, RZ2 + .25, RX2 + .5, RZ2 + .25, y1=RH, m='concrete')
-wall(rg, RX2 + .25, RZ1, RX2 + .25, RZ2, y1=RH, m='concrete')
-rg.box(58.6, 1.0, -13, 2.2, 2.6, 10, 'sand', rz=0.5)
-for x in (27, 35, 43, 51, 58):
-    rg.box(x, RH - 0.05, -13, 0.3, 0.06, 8, 'light_white')
-for x in (31, 41, 51):
-    rg.box(x, RH - 0.5, -13, 0.15, 0.9, 10, 'metal_dark')
-for x, t in ((32, '10M'), (42, '20M'), (52, '30M')):
-    rg.text(t, x, 3.4, RZ1 + 0.02, 0.6, 'yellow')
-    rg.box(x, 0.01, -13, 0.12, 0.02, 10, 'yellow')
-for z in (-14.7, -11.3):
-    rg.box(41, 0.01, z, 37, 0.02, 0.08, 'white')
-SP = []
+# the gate out to the course, in the east wall
+for z1, z2 in ((-18, -14), (-12, -8)):
+    wall(rg, 22.25, z1, 22.25, z2, y1=3.2, m='concrete')
+# a clean frame inside the opening: posts tucked against the wall ends, a lintel up to the wall above, a neon strip
+# on the casino side only (nothing shares a face with the walls, so nothing flickers)
+for z in (-13.91, -12.09):
+    rg.box(22.25, 1.4, z, 0.66, 2.8, 0.17, 'yellow')
+    col(21.92, z - 0.085, 22.58, z + 0.085)
+rg.box(22.25, 3.0, -13, 0.66, 0.39, 1.99, 'yellow')
+rg.box(22.25, 2.79, -13, 0.62, 0.02, 1.64, 'metal_dark')
+rg.box(21.9, 3.0, -13, 0.03, 0.1, 1.7, 'neon_green')
+rg.text('ARMORY', 16.5, 3.4, -17.78, 0.4, 'neon_green', depth=0.04)
 
-
-def crate(x, y, z, s=1.0, ry=0):
+def crate(x, y, z, s=1.0, ry=0, c=True):
     rg.box(x, y + s / 2, z, s, s, s, 'wood', ry=ry)
     rg.box(x, y + s / 2, z, s * 1.02, s * 0.12, s * 1.02, 'wood_dark', ry=ry)
+    if c and y == 0:
+        col(x - s / 2, z - s / 2, x + s / 2, z + s / 2, 0)
 
 
 def barrel(x, z, m='red'):
-    rg.cyl(x, 0.5, z, 0.32, 1.0, m, segs=10)
+    rg.cyl(x, 0.5, z, 0.32, 1.0, m, segs=12)
     for y in (0.25, 0.75):
-        rg.cyl(x, y, z, 0.335, 0.05, 'metal_dark', segs=10)
+        rg.cyl(x, y, z, 0.335, 0.05, 'metal_dark', segs=12)
+    cir(x, z, 0.34)
 
 
-crate(30, 0, -10.6); crate(30, 0, -9.5, 1.0, 0.2); crate(30, 1, -10.1, 0.8, 0.4)
-SP += [[30.6, 2.3, -10.1], [30.6, 1.3, -11.7]]
-barrel(32, -15.6); barrel(32.7, -15.9, 'blue'); barrel(32.3, -16.4, 'yellow')
-SP += [[32.8, 1.6, -15.9], [33.2, 1.1, -14.4]]
-for zz, w in ((-14.2, 1.0), (-11.8, 1.0)):   # plywood wall with a window
-    rg.box(36, 1.1, zz, 0.1, 2.2, w, 'wood')
-rg.box(36, 0.45, -13, 0.1, 0.9, 1.4, 'wood')
-rg.box(36, 2.0, -13, 0.1, 0.4, 1.4, 'wood')
-SP += [[36.6, 1.4, -13], [36.6, 1.3, -10.6], [36.6, 1.3, -15.4]]
-for i in range(5):
-    for j in range(3 - (i % 2)):
-        rg.sph(40, 0.16 + j * 0.28, -10.6 + i * 0.5 + (j % 2) * 0.2, 0.3, 'sand', sx=0.7, sy=0.5, sz=1, u=6, v=4)
-SP += [[40.5, 1.35, -9.6], [39.5, 1.0, -16.2]]
-# pickup truck
-rg.box(44.5, 0.75, -15.2, 1.9, 0.7, 4.4, 'blue')
-rg.box(44.5, 1.5, -14.5, 1.8, 0.8, 1.7, 'blue')
-rg.box(44.5, 1.55, -14.5, 1.84, 0.5, 1.4, 'glass')
-for sx in (-.95, .95):
-    for zz in (-16.6, -13.8):
-        rg.cyl(44.5 + sx, 0.4, zz, 0.4, 0.3, 'rubber', rz=pi / 2, segs=10)
-SP += [[45.0, 2.5, -14.5], [45.2, 1.3, -11.9], [43.2, 1.6, -16.6]]
-# watch tower
-for sx in (-.9, .9):
-    for sz in (-.9, .9):
-        rg.box(50 + sx, 1.1, -10.4 + sz, 0.14, 2.2, 0.14, 'wood_dark')
-rg.box(50, 2.25, -10.4, 2.2, 0.12, 2.2, 'wood')
-for sz in (-1.05, 1.05):
-    rg.box(50, 2.8, -10.4 + sz, 2.2, 0.08, 0.08, 'wood_dark')
-rg.box(51.05, 2.8, -10.4, 0.08, 0.08, 2.2, 'wood_dark')
-SP += [[50.3, 3.3, -10.4], [50.3, 1.1, -10.4]]
-crate(48, 0, -16.2, 1.2); crate(48.1, 1.2, -16.3, 0.9, 0.3)
-SP += [[48.7, 2.7, -16.3], [48.6, 1.2, -14.6]]
-barrel(54, -12.2, 'yellow'); barrel(54.6, -11.6)
-SP += [[54.6, 1.6, -12.0], [55.5, 1.4, -15.5], [56, 2.6, -13.4], [56, 1.3, -9.6], [53, 1.2, -17.0], [46.5, 1.1, -9.3], [34, 1.1, -12.4]]
-L['range'] = {'booths': [{'x': 20.9, 'z': z} for z in BZ], 'spawns': SP}
-L['lights'] += [[40, 4.4, -13, '#fff2e0', 30, 40]]
+# ---- the test range, through the gate: lanes of targets that pop back up
+TX1, TX2, TZ1, TZ2, TH = 22.5, 40.0, -18.0, -8.0, 5.0
+rg.plane(TX1, TZ1, TX2, TZ2, 0, 'concrete', 0.5)
+rg.plane(TX1, TZ1, TX2, TZ2, TH, 'ceiling', 1, up=False)
+wall(rg, TX1, TZ2 + .25, TX2 + .5, TZ2 + .25, y1=TH, m='concrete')
+wall(rg, TX1, TZ1 - .25, TX2 + .5, TZ1 - .25, y1=TH, m='concrete')
+wall(rg, TX2 + .25, TZ1, TX2 + .25, TZ2, y1=TH, m='concrete')
+for x in (26, 31, 36):
+    rg.box(x, TH - 0.05, -13, 0.3, 0.06, 8, 'light_white')
+L['lights'] += [[30, 4.4, -13, '#fff2e0', 12, 22]]
+rg.box(27, 0.02, -13, 0.12, 0.02, 9.6, 'yellow')
+rg.text('TEST RANGE', 24.0, 3.9, TZ1 + 0.02, 0.45, 'neon_green', depth=0.04)
+rg.box(39.4, 1.0, -13, 1.6, 2.4, 10, 'sand', rz=0.45)
+for z in (-15.6, -10.4):                      # lane dividers past the firing line
+    rg.box(33, 0.5, z, 11, 1.0, 0.12, 'metal_dark')
+for x, t in ((31, '5M'), (35, '10M'), (38.6, '15M')):
+    rg.text(t, x, 3.1, TZ1 + 0.02, 0.4, 'yellow')
+RT = []
+for x, z in ((31, -17), (31, -13), (31, -9.2), (35, -16.6), (35, -13.6), (35, -12.2), (35, -9.4), (38.4, -17), (38.4, -13), (38.4, -9.2)):
+    RT.append({'x': x, 'z': z, 'ry': round(-pi / 2, 3)})
+    rg.box(x, 0.03, z, 0.3, 0.05, 0.8, 'metal_dark')
+
+# ---- the 1v1 arena: a sealed vault you only reach by teleport. Built point-symmetric around its centre,
+# so both spawns see the same map.
+AX1, AX2, AZ1, AZ2, AH = 44.0, 68.0, -36.0, -12.0, 7.0
+CX, CZ = (AX1 + AX2) / 2, (AZ1 + AZ2) / 2
+rg.plane(AX1, AZ1, AX2, AZ2, 0, 'marble_black', 3)
+rg.plane(AX1, AZ1, AX2, AZ2, AH, 'ceiling', 1, up=False)
+for x1, z1, x2, z2 in ((AX1, AZ2 + .25, AX2 + .5, AZ2 + .25), (AX1, AZ1 - .25, AX2 + .5, AZ1 - .25)):
+    wall(rg, x1, z1, x2, z2, y1=AH, m='wall_dark')
+for x in (AX1 - .25, AX2 + .25):
+    wall(rg, x, AZ1, x, AZ2, y1=AH, m='wall_dark')
+for z in (AZ1 + 0.02, AZ2 - 0.02):         # gold trim along the long walls
+    rg.box(CX, 3.6, z, AX2 - AX1, 0.08, 0.04, 'gold')
+for x in range(47, 68, 5):
+    for z in (-30, -18):
+        rg.box(x, AH - 0.05, z, 0.3, 0.06, 5, 'light_white')
+L['lights'] += [[50, 6, -24, '#ffe8cc', 16, 22], [62, 6, -24, '#ffe8cc', 16, 22]]
+
+
+def both(fn, x, z, *a, **k):
+    """Place a piece and its twin turned half way round the centre."""
+    fn(x, z, *a, **k)
+    fn(2 * CX - x, 2 * CZ - z, *a, **k)
+
+
+def block(x, z, sx, sz, h, m='concrete'):
+    rg.box(x, h / 2, z, sx, h, sz, m)
+    col(x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2, 1 if h > 1.6 else 0)
+
+
+def container(x, z, m='red'):
+    block(x, z, 6.0, 2.4, 2.6, m)
+    for dx in (-2.4, -1.2, 0, 1.2, 2.4):
+        for sz in (-1, 1):
+            rg.box(x + dx, 1.3, z + sz * 1.21, 0.12, 2.5, 0.04, 'metal_dark')
+
+
+# spawn ends: a gold-edged doorway shape on the back wall and crates to start behind
+for sx in (1, -1):
+    x = CX - sx * 11.8
+    rg.box(x, 1.6, CZ, 0.1, 3.2, 2.6, 'neon_green' if sx > 0 else 'neon_red')
+both(lambda x, z: (crate(x, 0, z, 1.2)), 47.2, -21.2)
+both(lambda x, z: (crate(x, 0, z, 1.0), crate(x, 1.0, z, 0.8, 0.3, c=False)), 47.6, -27.6)
+both(container, 51.0, -16.0)
+both(lambda x, z: block(x, z, 0.3, 3.2, 1.1, 'wood_dark'), 52.6, -24.8)            # waist-high cover
+both(lambda x, z: block(x, z, 1.0, 1.0, 3.2, 'marble'), 53.4, -30.6)              # pillars
+both(lambda x, z: (barrel(x, z), barrel(x + 0.7, z + 0.3, 'blue')), 48.6, -32.2)
+both(lambda x, z: block(x, z, 2.6, 0.3, 1.1, 'wood_dark'), 49.4, -24.0)
+# the vault in the middle, and the two walls with a window either side of it
+block(CX, CZ, 3.2, 3.2, 3.0, 'metal_dark')
+rg.cyl(CX, 1.5, CZ + 1.62, 0.9, 0.08, 'chrome', segs=24, rx=pi / 2)
+rg.cyl(CX, 1.5, CZ - 1.62, 0.9, 0.08, 'chrome', segs=24, rx=pi / 2)
+for z in (CZ - 6.2, CZ + 6.2):
+    for dx in (-2.0, 2.0):
+        block(CX + dx, z, 1.6, 0.3, 3.2, 'concrete')
+    rg.box(CX, 0.5, z, 2.4, 1.0, 0.3, 'concrete'); col(CX - 1.2, z - 0.15, CX + 1.2, z + 0.15)
+    rg.box(CX, 2.7, z, 2.4, 1.0, 0.3, 'concrete')
+rg.text('THE VAULT', CX, 5.6, AZ1 + 0.03, 0.8, 'neon_gold', depth=0.06)
+
+
+def pressbox(cx, z_wall, y=4.4, dz=-1):
+    """A glass booth high on a wall, where people watch from. dz: which way the arena is (+1 or -1 in z)."""
+    zc = z_wall + dz * 1.0
+    rg.box(cx, y - 0.1, zc, 7.0, 0.2, 2.0, 'metal_dark')                 # floor
+    rg.box(cx, y + 2.3, zc, 7.0, 0.15, 2.0, 'metal_dark')                # roof
+    rg.box(cx, y + 0.45, z_wall + dz * 1.95, 7.0, 0.9, 0.1, 'metal_dark')  # front sill
+    rg.box(cx, y + 1.6, z_wall + dz * 1.98, 7.0, 1.4, 0.04, 'glass')
+    for sx in (-3.45, 3.45):
+        rg.box(cx + sx, y + 1.1, zc, 0.1, 2.3, 2.0, 'metal_dark')
+    rg.box(cx, y + 2.0, z_wall + dz * 2.0, 3.0, 0.3, 0.05, 'black')
+    rg.text('PRESS', cx, y + 2.0, z_wall + dz * 2.03, 0.22, 'neon_cyan', ry=0 if dz > 0 else pi, depth=0.02)
+    for sx in (-2, 0, 2):
+        rg.box(cx + sx, y + 0.75, zc, 0.6, 0.06, 0.4, 'wood_dark')     # desks
+    return [cx, y + 1.75, z_wall + dz * 1.9]
+
+
+def spawn_walls(cx, cz, m):
+    for sx in (-1, 1):
+        x = cx + sx * 8.4
+        block(x, cz, 0.5, 5.0, 3.4, m)
+        rg.box(x, 3.45, cz, 0.56, 0.1, 5.06, 'gold')
+
+
+spawn_walls(CX, CZ, 'wall_dark')
+ARENAS = [{'name': 'The Vault', 'spawns': [[CX - 10.6, CZ, -pi / 2], [CX + 10.6, CZ, pi / 2]], 'box': [AX1, AZ1, AX2, AZ2],
+           'press': pressbox(CX, AZ2, dz=-1), 'look': [CX, 0.5, CZ]}]
+
+def sandbags(x, z, n=5):
+    for i in range(n):
+        for j in range(3 - (i % 2)):
+            rg.sph(x + i * 0.5 + (j % 2) * 0.2, 0.16 + j * 0.28, z, 0.3, 'sand', sx=1, sy=0.5, sz=0.7, u=8, v=5)
+    col(x - 0.3, z - 0.3, x + n * 0.5, z + 0.3)
+
+
+# ---- map two: the oil yard, a sun-baked desert lot of pipes, tanks and scrap (also point-symmetric)
+BX1, BX2, BZ1, BZ2, BH = 44.0, 68.0, -64.0, -40.0, 9.0
+CX, CZ = (BX1 + BX2) / 2, (BZ1 + BZ2) / 2
+rg.plane(BX1, BZ1, BX2, BZ2, 0, 'sand', 2)
+rg.plane(BX1, BZ1, BX2, BZ2, BH, 'sky', 1, up=False)
+for x1, z1, x2, z2 in ((BX1, BZ2 + .25, BX2 + .5, BZ2 + .25), (BX1, BZ1 - .25, BX2 + .5, BZ1 - .25)):
+    wall(rg, x1, z1, x2, z2, y1=BH, m='rock')
+for x in (BX1 - .25, BX2 + .25):
+    wall(rg, x, BZ1, x, BZ2, y1=BH, m='rock')
+for i in range(14):                                     # boulders along the foot of the cliffs
+    x = BX1 + 1 + i * 1.75
+    for z, k in ((BZ1 + 0.5, 0), (BZ2 - 0.5, 1)):
+        rg.sph(x, 0.2, z, 0.7 + ((i * 7 + k * 3) % 5) * 0.12, 'rock_dark', sy=0.6, u=7, v=5)
+L['lights'] += [[56, 8, -52, '#fff1d6', 26, 30]]
+
+
+def tank(x, z, r=1.5, h=3.6, m='rust'):
+    rg.cyl(x, h / 2, z, r, h, m, segs=24)
+    rg.cyl(x, h + 0.15, z, r * 0.92, 0.3, m, segs=24, r2=r * 0.4)
+    for y in (0.8, 2.0, 3.2):
+        if y < h:
+            rg.cyl(x, y, z, r + 0.03, 0.08, 'metal_dark', segs=24)
+    cir(x, z, r, 1)
+
+
+def pipe_run(x, z, length, along='x', y=0.85, r=0.38):
+    if along == 'x':
+        rg.cyl(x, y, z, r, length, 'pipe_yellow', segs=14, rz=pi / 2)
+        for k in range(int(length // 2.5) + 1):
+            rg.box(x - length / 2 + 0.4 + k * 2.4, (y - r) / 2, z, 0.5, y - r, 0.9, 'concrete')
+        col(x - length / 2, z - r, x + length / 2, z + r)
+    else:
+        rg.cyl(x, y, z, r, length, 'pipe_yellow', segs=14, rx=pi / 2)
+        for k in range(int(length // 2.5) + 1):
+            rg.box(x, (y - r) / 2, z - length / 2 + 0.4 + k * 2.4, 0.9, y - r, 0.5, 'concrete')
+        col(x - r, z - length / 2, x + r, z + length / 2)
+
+
+def scrap(x, z):
+    crate(x, 0, z, 1.1, 0.2)
+    rg.box(x + 0.9, 0.3, z + 0.4, 1.4, 0.6, 0.8, 'rust', ry=0.5)
+    col(x + 0.2, z - 0.1, x + 1.6, z + 0.9)
+
+
+def shed(x, z):
+    rg.box(x, 0.12, z, 4.4, 0.24, 3.4, 'concrete'); col(x - 2.2, z - 1.7, x + 2.2, z + 1.7)  # low pad you can't step onto
+    for sz in (-1, 1):
+        rg.box(x, 1.4, z + sz * 1.55, 3.6, 2.6, 0.15, 'rust'); col(x - 1.8, z + sz * 1.55 - 0.08, x + 1.8, z + sz * 1.55 + 0.08, 1)
+    rg.box(x, 2.8, z, 4.0, 0.12, 3.6, 'metal_dark')
+
+
+both(tank, 48.6, -45.4)
+both(lambda x, z: tank(x, z, 1.1, 2.6, 'metal_dark'), 51.2, -44.2)
+both(lambda x, z: pipe_run(x, z, 7.0, 'x'), 52.5, -49.0)
+both(lambda x, z: pipe_run(x, z, 4.0, 'z'), 59.8, -57.8)
+both(scrap, 47.0, -56.0)
+both(lambda x, z: sandbags(x, z, 4), 51.6, -60.2)
+both(lambda x, z: (barrel(x, z, 'rust'), barrel(x + 0.6, z - 0.4, 'yellow')), 46.4, -51.0)
+both(lambda x, z: block(x, z, 2.4, 0.4, 1.2, 'concrete'), 54.4, -55.4)
+shed(CX, CZ)
+spawn_walls(CX, CZ, 'rust')
+rg.text('OIL YARD', CX, 6.2, BZ1 + 0.03, 0.8, 'neon_gold', depth=0.06)
+ARENAS.append({'name': 'Oil Yard', 'spawns': [[CX - 10.6, CZ, -pi / 2], [CX + 10.6, CZ, pi / 2]], 'box': [BX1, BZ1, BX2, BZ2],
+               'press': pressbox(CX, BZ2, y=5.2, dz=-1), 'look': [CX, 0.5, CZ]})
+
+# the line to get in, by the armory
+rg.box(20.2, 0.45, -9.4, 1.2, 0.9, 0.6, 'metal_dark')
+rg.box(20.2, 2.1, -8.2, 2.4, 0.8, 0.08, 'black')
+rg.text('1V1 LINE', 20.2, 2.1, -8.25, 0.32, 'neon_red', ry=pi, depth=0.03)
+for dx in (-0.9, 0.9):
+    rg.cyl(20.2 + dx, 0.5, -10.6, 0.05, 1.0, 'gold', segs=8)
+L['interact'].append({'t': 'pvp', 'i': 0, 'x': 20.2, 'z': -10.4, 'r': 1.5})
+L['range2'] = {'start': [25.0, -13, -pi / 2], 'targets': RT, 'armory': [17.5, -14.8], 'arenas': ARENAS}
 WORLD.append(rg.done())
 
 # ================================================================== FISHING POND
@@ -865,33 +1134,53 @@ def prop(name, fn):
 RIG = {'hip': 0.86, 'legX': 0.11, 'neck': 0.72, 'shX': 0.31, 'shY': 0.58, 'hand': 0.6, 'rodTip': 2.27}
 
 
+def capsule(b, x, y0, y1, z, r, m, r2=None, sx=1, sz=1, segs=14):
+    """A smooth limb from y0 down to y1 (y1 < y0), with round ends."""
+    r2 = r if r2 is None else r2
+    b.cyl(x, (y0 + y1) / 2, z, r2, y0 - y1, m, segs=segs, r2=r, sx=sx, sz=sz)
+    b.sph(x, y0, z, r, m, sx=sx, sz=sz, u=segs, v=7)
+    b.sph(x, y1, z, r2, m, sx=sx, sz=sz, u=segs, v=7)
+
+
+# The people: smooth, rounded parts on the same joints as before (hip 0.86, neck 0.72, shoulders 0.31 out at 0.58).
 def av_torso(b):
-    b.box(0, 0.08, 0, 0.44, 0.2, 0.25, 'av_bottom')
-    b.box(0, 0.42, 0, 0.5, 0.5, 0.28, 'av_top')
-    b.box(0, 0.62, 0, 0.56, 0.12, 0.26, 'av_top')
-    b.cyl(0, 0.71, 0, 0.07, 0.1, 'av_skin', segs=8)
-    b.box(0, 0.47, 0.142, 0.12, 0.38, 0.01, 'av_accent')
-    b.box(0, 0.18, 0.13, 0.46, 0.04, 0.02, 'av_shoes')
+    b.sph(0, 0.1, 0, 0.215, 'av_bottom', sx=1.0, sy=0.62, sz=0.66, u=18, v=9)       # pelvis
+    b.cyl(0, 0.36, 0, 0.2, 0.46, 'av_top', segs=18, r2=0.25, sz=0.64)               # waist widening to the chest
+    b.sph(0, 0.58, 0, 0.27, 'av_top', sy=0.42, sz=0.62, u=18, v=9)                  # shoulders
+    b.cyl(0, 0.17, 0, 0.205, 0.05, 'av_shoes', segs=18, sz=0.66)                   # belt
+    b.box(0, 0.17, 0.138, 0.06, 0.045, 0.02, 'gold')
+    b.cyl(0, 0.69, 0, 0.068, 0.12, 'av_skin', segs=12)                              # neck
+    b.box(0, 0.44, 0.162, 0.1, 0.3, 0.012, 'av_accent', rx=-0.1)                    # tie / zip / lapel stripe
+    for sx in (-1, 1):
+        b.box(sx * 0.09, 0.6, 0.15, 0.1, 0.05, 0.015, 'av_top', rz=sx * 0.5, rx=-0.3)  # collar points
 
 
 def av_head(b):
-    b.sph(0, 0.17, 0, 0.21, 'av_skin', sy=1.08, u=12, v=8)
+    b.sph(0, 0.17, 0.0, 0.2, 'av_skin', sx=0.94, sy=1.1, sz=1.0, u=20, v=12)
+    b.sph(0, 0.07, 0.04, 0.15, 'av_skin', sx=0.95, sy=0.7, sz=0.95, u=16, v=8)      # jaw
     for sx in (-1, 1):
-        b.sph(sx * 0.078, 0.2, 0.185, 0.03, 'av_eye', u=6, v=4)
-        b.sph(sx * 0.21, 0.17, 0, 0.04, 'av_skin', u=6, v=4, sx=0.5)
-    b.sph(0, 0.14, 0.205, 0.025, 'av_skin', u=6, v=4)
-    b.box(0, 0.075, 0.19, 0.07, 0.012, 0.02, 'av_eye')
+        b.sph(sx * 0.072, 0.195, 0.175, 0.036, 'white', sy=1.15, sz=0.5, u=10, v=6)  # eye whites
+        b.sph(sx * 0.072, 0.193, 0.19, 0.021, 'av_eye', sz=0.5, u=8, v=5)          # pupils
+        b.sph(sx * 0.068, 0.2, 0.2, 0.006, 'white', u=5, v=4)                       # catchlight
+        b.box(sx * 0.075, 0.25, 0.185, 0.06, 0.013, 0.02, 'av_hair', rz=sx * -0.12)  # brows
+        b.sph(sx * 0.188, 0.165, 0.0, 0.042, 'av_skin', sx=0.45, sy=1.2, u=8, v=6)  # ears
+    b.sph(0, 0.14, 0.205, 0.028, 'av_skin', sy=1.2, u=8, v=6)                       # nose
+    b.cyl(0, 0.08, 0.175, 0.04, 0.012, 'lip', segs=12, rx=pi / 2 - 0.2, sx=1.0, sz=0.35)  # mouth
 
 
 def av_arm(b):
-    b.box(0, -0.13, 0, 0.14, 0.3, 0.16, 'av_top')
-    b.box(0, -0.4, 0, 0.12, 0.28, 0.14, 'av_top')
-    b.sph(0, -0.6, 0, 0.075, 'av_skin', u=7, v=5)
+    capsule(b, 0, -0.02, -0.28, 0, 0.068, 'av_top', r2=0.058)       # upper arm
+    capsule(b, 0, -0.3, -0.5, 0.01, 0.055, 'av_top', r2=0.048)       # forearm
+    b.cyl(0, -0.52, 0.01, 0.052, 0.04, 'av_accent', segs=12)        # cuff
+    b.sph(0, -0.6, 0.012, 0.055, 'av_skin', sx=0.8, sy=1.1, u=12, v=7)
+    b.sph(0, -0.585, 0.055, 0.022, 'av_skin', u=8, v=5)              # thumb
 
 
 def av_leg(b):
-    b.box(0, -0.4, 0, 0.18, 0.78, 0.2, 'av_bottom')
-    b.box(0, -0.8, 0.045, 0.19, 0.12, 0.31, 'av_shoes')
+    capsule(b, 0, -0.02, -0.4, 0, 0.098, 'av_bottom', r2=0.078)
+    capsule(b, 0, -0.42, -0.74, 0.0, 0.074, 'av_bottom', r2=0.062)
+    b.sph(0, -0.8, 0.05, 0.085, 'av_shoes', sx=0.95, sy=0.62, sz=1.75, u=14, v=8)   # shoe
+    b.box(0, -0.845, 0.05, 0.16, 0.025, 0.3, 'shoe_sole')
 
 
 for n, f in (('av_torso', av_torso), ('av_head', av_head), ('av_arm', av_arm), ('av_leg', av_leg)):
@@ -1017,7 +1306,6 @@ def rifle(b):   # points along -z, origin at the grip
     b.cyl(0.036, 0.158, -0.13, 0.016, 0.03, 'gun_black', segs=8, rz=pi / 2)
     b.cyl(0.05, 0.072, 0.03, 0.01, 0.07, 'gun_metal', segs=6, rz=pi / 2)
     b.sph(0.09, 0.062, 0.03, 0.017, 'gun_metal', u=6, v=4)
-    b.box(0, -0.03, -0.14, 0.04, 0.12, 0.09, 'gun_black', rx=0.08)
     b.box(0, -0.04, 0.045, 0.04, 0.12, 0.05, 'gun_black', rx=0.3)
     b.box(0, 0.0, -0.03, 0.012, 0.012, 0.09, 'gun_black')
     for sx in (-.02, .02):
@@ -1031,7 +1319,215 @@ def rifle(b):   # points along -z, origin at the grip
         b.box(sx, 0.022, -0.7, 0.018, 0.012, 0.03, 'gun_black')
 
 
+
+
+# The other guns, built the same way (origin at the grip, barrel toward -z). Magazines, the pistol's slide and the
+# shotgun's pump are separate props, so reloads can pull them out and put them back.
+def irons(b, sy, rail, rz, fz, fbase):
+    """Open iron sights on the line y = sy: a rear ring you look through at z = rz and a thin front post at z = fz whose
+    tip sits exactly on the line, so lining them up puts the post where the bullet goes."""
+    b.ring(0, sy, rz, 0.011, 0.0025, 'gun_black', segs=16, tube=4, rx=pi / 2)
+    b.box(0, (rail + sy - 0.011) / 2, rz, 0.01, sy - 0.011 - rail + 0.002, 0.012, 'gun_black')
+    for sx in (-1, 1):
+        b.box(sx * 0.016, sy - 0.006, rz, 0.004, 0.022, 0.012, 'gun_black')       # ears either side, below the top of the ring
+        b.box(sx * 0.011, (fbase + sy + 0.004) / 2, fz, 0.003, sy + 0.004 - fbase, 0.006, 'gun_black')   # front guard wings
+    b.box(0, (fbase + sy) / 2, fz, 0.0028, sy - fbase, 0.004, 'gun_black')         # the post
+    b.box(0, sy - 0.0015, fz, 0.0028, 0.003, 0.0042, 'neon_green')                 # a bright tip
+
+
+def pistol(b):
+    b.box(0, 0.04, -0.06, 0.03, 0.028, 0.17, 'gun_black')
+    b.box(0, -0.03, 0.0, 0.032, 0.11, 0.045, 'gun_black', rx=0.22)
+    b.box(0, 0.012, -0.045, 0.008, 0.03, 0.05, 'gun_black')
+    b.box(0, -0.006, -0.06, 0.03, 0.006, 0.07, 'gun_black')
+    b.box(0, -0.03, 0.0, 0.034, 0.08, 0.04, 'rubber', rx=0.22)
+
+
+def slide_pistol(b):
+    b.box(0, 0.0, 0, 0.034, 0.034, 0.2, 'gun_metal')
+    b.box(0, 0.02, 0.085, 0.012, 0.012, 0.012, 'gun_black')
+    b.box(0, 0.02, -0.09, 0.006, 0.012, 0.008, 'gun_black')
+    for z in (0.04, 0.05, 0.06, 0.07):
+        b.box(0, 0.0, z, 0.036, 0.026, 0.004, 'gun_black')
+
+
+def smg(b):
+    b.box(0, 0.06, -0.12, 0.05, 0.07, 0.3, 'gun_black')
+    b.cyl(0, 0.065, -0.35, 0.016, 0.18, 'gun_metal', segs=8, rx=pi / 2)
+    b.cyl(0, 0.065, -0.44, 0.024, 0.05, 'gun_black', segs=8, rx=pi / 2)
+    b.box(0, -0.02, 0.0, 0.035, 0.11, 0.045, 'gun_black', rx=0.25)
+    b.box(0, 0.105, -0.12, 0.012, 0.02, 0.22, 'gun_black')
+    irons(b, 0.125, 0.115, -0.02, -0.24, 0.115)
+    for sx in (-0.02, 0.02):
+        b.box(sx, 0.05, 0.16, 0.008, 0.008, 0.26, 'gun_metal')
+    b.box(0, 0.05, 0.29, 0.05, 0.08, 0.02, 'gun_black')
+    b.box(0, 0.04, -0.17, 0.045, 0.02, 0.06, 'rubber')
+
+
+def ar(b):
+    b.box(0, 0.06, -0.08, 0.05, 0.08, 0.32, 'gun_tan')
+    b.box(0, 0.065, -0.33, 0.056, 0.06, 0.22, 'gun_black')
+    for z in (-0.27, -0.32, -0.37, -0.42):
+        b.box(0, 0.065, z, 0.058, 0.04, 0.012, 'gun_metal')
+    b.cyl(0, 0.065, -0.58, 0.012, 0.3, 'gun_metal', segs=8, rx=pi / 2)
+    b.cyl(0, 0.065, -0.74, 0.02, 0.05, 'gun_black', segs=8, rx=pi / 2)
+    b.box(0, 0.1, -0.15, 0.024, 0.012, 0.36, 'gun_black')
+    irons(b, 0.13, 0.106, 0.0, -0.45, 0.095)
+    b.box(0, -0.03, 0.02, 0.036, 0.11, 0.045, 'gun_black', rx=0.25)
+    b.box(0, 0.06, 0.17, 0.04, 0.06, 0.18, 'gun_black')
+    b.box(0, 0.04, 0.28, 0.045, 0.11, 0.04, 'gun_tan')
+    b.box(0.03, 0.08, 0.0, 0.01, 0.015, 0.03, 'gun_metal')
+
+
+def shotgun(b):
+    b.box(0, 0.055, -0.08, 0.05, 0.08, 0.22, 'gun_black')
+    b.cyl(0, 0.08, -0.5, 0.018, 0.66, 'gun_metal', segs=10, rx=pi / 2)
+    b.cyl(0, 0.04, -0.42, 0.015, 0.5, 'gun_black', segs=10, rx=pi / 2)
+    b.sph(0, 0.1, -0.82, 0.006, 'gold', u=6, v=4)
+    b.box(0, -0.02, 0.04, 0.036, 0.1, 0.05, 'wood_dark', rx=0.3)
+    b.box(0, 0.035, 0.22, 0.045, 0.09, 0.3, 'wood_dark', rx=-0.08)
+    b.box(0, 0.02, -0.03, 0.01, 0.03, 0.05, 'gun_black')
+
+
+def pump_shotgun(b):
+    b.cyl(0, 0, 0, 0.026, 0.2, 'wood_dark', segs=10, rx=pi / 2)
+    for z in (-0.06, -0.02, 0.02, 0.06):
+        b.cyl(0, 0, z, 0.027, 0.008, 'wood', segs=10, rx=pi / 2)
+
+
+def mag(length, w=0.026, d=0.05, curve=0.0):
+    """A magazine hanging down from its top (the origin), slightly curved for the rifle."""
+    def build(b):
+        n = 3 if curve else 1
+        for i in range(n):
+            y = -length * (i + 0.5) / n
+            b.box(0, y, curve * (i / max(1, n - 1)) - curve / 2 * 0, w, length / n + 0.004, d, 'gun_black', rx=curve * 2.2 * i / max(1, n - 1))
+        b.box(0, -length - 0.006, curve, w + 0.006, 0.012, d + 0.006, 'gun_metal')
+        b.box(0, -0.004, 0, w * 0.8, 0.008, d * 0.8, 'gold')
+    return build
+
+
+def shell(b):
+    b.cyl(0, 0, 0, 0.0095, 0.05, 'red', segs=8, rx=pi / 2)
+    b.cyl(0, 0, 0.027, 0.0105, 0.012, 'gold', segs=8, rx=pi / 2)
+
+
+def rpg(b):
+    """A shoulder-fired launcher: a long olive tube (centre line y 0.1) over a pistol grip at the origin. Points -z."""
+    b.cyl(0, 0.1, -0.06, 0.045, 0.98, 'olive', segs=16, rx=pi / 2)
+    b.cyl(0, 0.1, 0.44, 0.058, 0.08, 'gun_black', segs=16, rx=pi / 2)          # flared back end
+    b.ring(0, 0.1, 0.48, 0.052, 0.008, 'gun_black', segs=16, tube=4, rx=pi / 2)
+    b.cyl(0, 0.1, -0.52, 0.05, 0.06, 'gun_black', segs=16, rx=pi / 2)          # muzzle band
+    for z in (-0.2, 0.18):
+        b.cyl(0, 0.1, z, 0.048, 0.03, 'gun_black', segs=16, rx=pi / 2)
+    b.box(0, -0.03, 0.0, 0.034, 0.12, 0.05, 'gun_black', rx=0.25)             # grip
+    b.box(0, 0.035, 0.02, 0.03, 0.03, 0.1, 'gun_black')
+    b.box(0, -0.0, -0.3, 0.03, 0.1, 0.04, 'wood_dark', rx=0.2)                 # front grip
+    b.box(0, 0.035, -0.06, 0.012, 0.03, 0.05, 'gun_metal')                     # trigger guard
+    b.box(0, 0.12, 0.25, 0.12, 0.05, 0.16, 'rubber')                           # shoulder pad
+    # sights on the left of the tube top, on the line y 0.19
+    b.box(0, 0.162, -0.05, 0.016, 0.028, 0.02, 'gun_black')
+    b.ring(0, 0.19, -0.05, 0.012, 0.0025, 'gun_black', segs=14, tube=4, rx=pi / 2)
+    b.box(0, 0.162, -0.42, 0.003, 0.056, 0.004, 'gun_black')
+    b.box(0, 0.1885, -0.42, 0.003, 0.003, 0.0045, 'neon_green')
+    b.box(0, 0.14, -0.42, 0.02, 0.012, 0.03, 'gun_black')
+
+
+def rocket(b):
+    """The rocket: its back sits in the tube at the origin, the warhead points -z."""
+    b.cyl(0, 0, -0.08, 0.03, 0.2, 'gun_metal', segs=12, rx=pi / 2)
+    b.cyl(0, 0, -0.24, 0.058, 0.14, 'olive', segs=14, rx=pi / 2)
+    b.cyl(0, 0, -0.36, 0.035, 0.12, 'olive', segs=12, rx=pi / 2, )
+    b.sph(0, 0, -0.42, 0.034, 'gun_black', u=10, v=6)
+    b.cyl(0, 0, -0.17, 0.059, 0.012, 'red', segs=14, rx=pi / 2)
+    for i in range(4):
+        a = i * pi / 2
+        b.box(math.sin(a) * 0.045, math.cos(a) * 0.045, 0.0, 0.004 if i % 2 == 0 else 0.05, 0.05 if i % 2 == 0 else 0.004, 0.08, 'gun_metal')
+
+
+def grenade(b):
+    b.sph(0, 0, 0, 0.042, 'olive', sy=1.22, u=12, v=8)
+    for y in (-0.02, 0.0, 0.02):
+        b.ring(0, y, 0, 0.043, 0.003, 'gun_black', segs=14, tube=3)
+    b.cyl(0, 0.056, 0, 0.016, 0.022, 'gun_metal', segs=10)
+    b.box(0.018, 0.04, 0, 0.008, 0.06, 0.014, 'gun_metal', rz=-0.25)          # the spoon
+    b.ring(-0.02, 0.066, 0, 0.012, 0.0025, 'gold', segs=12, tube=3, rx=pi / 2)   # the pin's ring
+
+
+def tgt_body(b, m, civ=False):
+    """A pop-up target: a person-shaped board on a hinge at the floor. Faces +z."""
+    b.box(0, 0.04, 0, 0.5, 0.08, 0.14, 'metal_dark')
+    b.cyl(0, 0.05, 0.08, 0.02, 0.5, 'gun_metal', segs=6, rz=pi / 2)
+    b.box(0, 0.45, 0, 0.04, 0.8, 0.04, 'metal_dark')
+    b.prism([(-0.28, -0.02), (0.28, -0.02), (0.24, 0.02), (-0.24, 0.02)], 0.6, 1.35, m)  # torso, as a thin slab
+    b.cyl(0, 1.5, 0, 0.13, 0.04, m, segs=18, rx=pi / 2)
+    b.box(0, 1.37, 0, 0.12, 0.06, 0.03, m)
+    if civ:
+        for sx in (-1, 1):
+            b.box(sx * 0.33, 1.4, 0, 0.09, 0.42, 0.03, m, rz=sx * 0.35)
+            b.cyl(sx * 0.4, 1.63, 0, 0.055, 0.03, 'av_skin', segs=10, rx=pi / 2)
+        b.box(0, 1.0, 0.026, 0.4, 0.14, 0.01, 'white')
+        b.text('NO SHOOT', 0, 1.0, 0.033, 0.07, 'blue', depth=0.004)
+    else:
+        b.ring(0, 1.0, 0.024, 0.12, 0.01, 'tgt_white', segs=20, tube=4, rx=pi / 2)
+        b.ring(0, 1.0, 0.024, 0.22, 0.01, 'tgt_white', segs=24, tube=4, rx=pi / 2)
+        b.cyl(0, 1.0, 0.024, 0.045, 0.006, 'tgt_red', segs=14, rx=pi / 2)
+        b.ring(0, 1.5, 0.024, 0.07, 0.008, 'tgt_white', segs=16, tube=4, rx=pi / 2)
+
+
 prop('rifle', rifle)
+prop('gun_rpg', rpg)
+prop('rocket', rocket)
+prop('grenade', grenade)
+for name, fn in (('gun_pistol', pistol), ('slide_pistol', slide_pistol), ('gun_smg', smg), ('gun_ar', ar), ('gun_shotgun', shotgun),
+                 ('pump_shotgun', pump_shotgun), ('mag_pistol', mag(0.09, 0.022, 0.034)), ('mag_smg', mag(0.17, 0.024, 0.04)),
+                 ('mag_ar', mag(0.17, 0.026, 0.055, 0.03)), ('mag_rifle', mag(0.09, 0.034, 0.085)), ('shell', shell),
+                 ('tgt_enemy', lambda b: tgt_body(b, 'tgt_tan')), ('tgt_civ', lambda b: tgt_body(b, 'tgt_civ', True))):
+    prop(name, fn)
+
+# The armory: a glass case in the corner by the range gate, with every gun on show.
+# the separate moving parts of each gun, placed as range.js places them (magAt, slideAt, pumpAt)
+PARTS = {pistol: [(mag(0.09, 0.022, 0.034), (0, -0.04, 0.012), 0.22), (slide_pistol, (0, 0.07, -0.07), 0)],
+         smg: [(mag(0.17, 0.024, 0.04), (0, 0.03, -0.17), 0)],
+         ar: [(mag(0.17, 0.026, 0.055, 0.03), (0, 0.025, -0.15), 0)],
+         shotgun: [(pump_shotgun, (0, 0.04, -0.42), 0)],
+         rifle: [(mag(0.09, 0.034, 0.085), (0, 0.03, -0.14), 0)],
+         rpg: [(rocket, (0, 0.1, -0.62), 0)]}
+dc = B('guncase')
+GX, GZ = 16.5, -16.6                       # in the armory corner, where the old gun wall and counter were
+W = 7.2                                                                       # the case is W wide
+dc.box(GX, 0.45, GZ, W, 0.9, 0.9, 'wood_dark')
+dc.box(GX, 0.92, GZ, W + 0.1, 0.04, 1.0, 'gold')
+dc.box(GX, 0.95, GZ, W - 0.1, 0.02, 0.85, 'black')
+for sz in (-0.43, 0.43):
+    dc.box(GX, 1.25, GZ + sz, W - 0.1, 0.6, 0.02, 'glass')
+for sx in (-1, 1):
+    dc.box(GX + sx * (W / 2 - 0.06), 1.25, GZ, 0.02, 0.6, 0.85, 'glass')
+dc.box(GX, 1.56, GZ, W, 0.03, 0.92, 'glass')
+for sx in (-1, 1):
+    for sz in (-0.45, 0.45):
+        dc.box(GX + sx * (W / 2 - 0.02), 1.25, GZ + sz, 0.04, 0.62, 0.04, 'gold')
+col(GX - W / 2 - 0.05, GZ - 0.5, GX + W / 2 + 0.05, GZ + 0.5)
+# each gun: (model, scale, label, its length along z from stock to muzzle, its lowest point) - so it can sit on the felt,
+# centred over its label. Turned side-on, the gun's z runs along the case's x.
+SHOW = ((ar, 0.8, 'AR', -0.765, 0.30, -0.16), (smg, 1.1, 'SMG', -0.465, 0.30, -0.15), (shotgun, 0.72, 'SHOTGUN', -0.83, 0.37, -0.08),
+        (rifle, 0.6, 'SNIPER', -1.25, 0.47, -0.1), (rpg, 0.62, 'RPG', -1.08, 0.52, -0.16), (pistol, 1.4, 'PISTOL', -0.16, 0.03, -0.14),
+        (grenade, 1.8, 'GRENADE', -0.045, 0.045, -0.05))
+gap = 0.18
+x = GX - (sum((z1 - z0) * sc for _, sc, _, z0, z1, _ in SHOW) + gap * (len(SHOW) - 1)) / 2
+for fn, sc, label, z0, z1, ylow in SHOW:
+    w = (z1 - z0) * sc
+    c = x + w / 2
+    with dc.at(c - (z0 + z1) / 2 * sc, 0.96 - ylow * sc, GZ - 0.08, ry=pi / 2, sc=sc):
+        fn(dc)
+        for part, at, rx in PARTS.get(fn, ()):                                   # the magazine, slide or pump, where the game puts them
+            with dc.at(*at, rx=rx):
+                part(dc)
+    dc.text(label, c, 0.6, GZ + 0.455, 0.07, 'neon_gold', depth=0.004)
+    x += w + gap
+dc.text('THE ARMORY', GX, 0.3, GZ + 0.455, 0.1, 'neon_green', depth=0.004)
+L['interact'].append({'t': 'range', 'i': 0, 'x': GX, 'z': GZ + 1.2, 'r': 1.6})
+WORLD.append(dc.done())
 
 
 def rod(b):  # stands up along +y, origin in the hand
@@ -1116,6 +1612,8 @@ def target(b):  # faces +z
 
 
 prop('target', target)
+for v, _, _ in TX.CHIPS:
+    prop('chip_%d' % v, lambda b, v=v: b.chip(v))
 prop('dollar', lambda b: b.text('$', 0, 0, 0, 2.2, 'gold', depth=0.35))
 prop('drink', lambda b: (b.cyl(0, 0.05, 0, 0.03, 0.11, 'glass', segs=8, r2=0.04), b.cyl(0, 0.04, 0, 0.027, 0.07, 'drink_liquid', segs=8, r2=0.033),
                          b.cyl(0.015, 0.1, 0, 0.004, 0.14, 'red', segs=4, rz=-0.2)))
@@ -1126,7 +1624,8 @@ def export(objs, path):
     for o in bpy.context.scene.objects:
         o.select_set(o in objs)
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_yup=True, export_apply=False,
-                              export_cameras=False, export_lights=False, export_animations=False)
+                              export_cameras=False, export_lights=False, export_animations=False,
+                              export_image_format='JPEG', export_jpeg_quality=82)
 
 
 export(WORLD, os.path.join(OUT, 'casino.glb'))

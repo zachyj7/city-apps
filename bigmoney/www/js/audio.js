@@ -1,5 +1,6 @@
 // All sound is synthesised, so there are no audio files to load.
 import { S } from './state.js';
+import { hidden } from './hide.js';
 let ac = null, noiseBuf = null;
 
 export function unlock() {
@@ -44,10 +45,26 @@ const SFX = {
   cast: () => noise(0.35, 0.1, 6000, 0, 2),
   snap: () => { tone(600, 0.15, 'sawtooth', 0.15, 0, 80); },
   pour: () => noise(0.6, 0.08, 3000, 0, 3),
+  shuffle: () => { for (let i = 0; i < 9; i++) noise(0.05, 0.08, 3500, i * 0.045); },
+  pistol: () => { noise(0.18, 0.5, 3200, 0, 0.4); tone(160, 0.1, 'square', 0.18, 0, 60); noise(0.5, 0.08, 700, 0.04); },
+  smg: () => { noise(0.09, 0.4, 3600, 0, 0.5); tone(200, 0.05, 'square', 0.13, 0, 80); },
+  ar: () => { noise(0.16, 0.55, 2800, 0, 0.4); tone(120, 0.1, 'sawtooth', 0.22, 0, 50); noise(0.6, 0.07, 600, 0.05); },
+  boom: () => { noise(1.6, 0.9, 900, 0, 0.25); tone(55, 0.8, 'sine', 0.6, 0, 28); noise(2.4, 0.18, 300, 0.15); },
+  rpg: () => { noise(0.9, 0.45, 1500, 0, 0.5); tone(220, 0.5, 'sawtooth', 0.12, 0, 90); },
+  throw: () => { noise(0.18, 0.15, 2500, 0, 1.2); },
+  shotgun: () => { noise(0.7, 0.75, 1800, 0, 0.3); tone(80, 0.35, 'sawtooth', 0.35, 0, 30); noise(1.2, 0.12, 400, 0.1); },
+  pump: () => { noise(0.05, 0.3, 2600, 0, 3); tone(320, 0.04, 'square', 0.1); noise(0.06, 0.35, 3200, 0.16, 3); tone(520, 0.04, 'square', 0.1, 0.16); },
+  rack: () => { noise(0.04, 0.3, 4200, 0, 4); tone(700, 0.03, 'square', 0.08); noise(0.05, 0.32, 3000, 0.09, 4); tone(1100, 0.04, 'square', 0.1, 0.09); },
+  magout: () => { tone(420, 0.04, 'square', 0.1); noise(0.08, 0.2, 2500, 0, 3); tone(180, 0.08, 'triangle', 0.1, 0.25); },
+  magin: () => { noise(0.05, 0.4, 2000, 0, 4); tone(240, 0.05, 'square', 0.18); tone(900, 0.03, 'square', 0.1, 0.03); },
+  shell: () => { noise(0.04, 0.3, 3000, 0, 4); tone(650, 0.03, 'square', 0.08, 0.02); },
+  dry: () => tone(1400, 0.025, 'square', 0.08),
+  tink: () => { tone(4200 + Math.random() * 800, 0.06, 'triangle', 0.04); tone(5600, 0.04, 'triangle', 0.03, 0.08); },
+  ding: () => { tone(1900, 0.18, 'triangle', 0.12); tone(2850, 0.12, 'triangle', 0.06, 0.01); },
   buy: () => { tone(988, 0.08, 'triangle', 0.12); tone(1319, 0.2, 'triangle', 0.12, 0.08); },
 };
 
 export function sfx(name) {
-  if (!ac || !S.sound) return;
+  if (!ac || !S.sound || hidden()) return;
   try { SFX[name] && SFX[name](); } catch (e) { /* ignore */ }
 }

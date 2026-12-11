@@ -26,32 +26,49 @@
 </div>
 
 <div id="hud" class="hidden">
-  <div id="moneywrap"><div id="money">$0</div><div id="buffs"></div></div>
+  <div id="moneywrap"><div id="money">$0</div><div id="myhp"><span>♥</span><i><em></em></i><b>100</b></div><div id="buffs"></div></div>
+  <button id="bJump" class="hidden" aria-label="Jump">⤒</button>
   <div id="net"></div>
   <div id="btns">
     <button id="bMenu" aria-label="Menu">☰</button>
-    <button id="bChat" aria-label="Chat">💬</button>
-    <button id="bWave" aria-label="Wave">👋</button>
-    <button id="bDance" aria-label="Dance">💃</button>
+    <button id="bChat" aria-label="Chat">💬<i id="unread" class="hidden"></i></button>
+    <button id="bEmote" aria-label="Emotes">😀</button>
+    <button id="bInv" aria-label="Your bag">🎒</button>
   </div>
-  <div id="chatlog"></div>
-  <form id="chatform"><input id="chatin" maxlength="140" placeholder="Say something…" autocomplete="off"></form>
+  <div id="emotes" class="hidden"></div>
+  <div id="chatbox">
+    <div id="chatlog"></div>
+    <div id="quick"></div>
+    <form id="chatform"><input id="chatin" maxlength="140" placeholder="Say something…" autocomplete="off" enterkeyhint="send"><button type="submit" aria-label="Send">➤</button></form>
+    <div id="chathint">Press <kbd>Enter</kbd> to chat · <kbd>G</kbd> for emotes</div>
+  </div>
   <button id="prompt" class="hidden"></button>
   <div id="stick"><div id="knob"></div></div>
   <div id="toasts"></div>
 </div>
 
 <div id="tablep" class="hidden"></div>
+<div id="bjui" class="hidden"></div>
 <div id="panel" class="panel hidden"></div>
 
 <div id="scope" class="hidden"><i></i></div>
+<div id="hurt"></div>
+<div id="pvphud" class="hidden"></div>
+<div id="wasted" class="hidden"><h1>WASTED</h1><p id="wRec"></p><button id="wRespawn" class="big gold">Respawn</button></div>
+<div id="watchui" class="hidden"><div class="wtop"><span>👀 Pressbox · <b id="wMap"></b></span><span id="wInfo"></span></div>
+  <div class="wbtns"><button id="wSwitch" class="big">Other map</button><button id="wLeave" class="x">Leave</button></div></div>
 <div id="rangeui" class="hidden">
   <div id="rInfo"></div>
-  <div class="cross"></div>
-  <button id="rStart" class="big gold">Start 45s round <kbd>R</kbd></button>
+  <div id="cross" class="hidden"><i></i><i></i><i></i><i></i></div>
+  <div id="hitm"></div>
+  <div id="ammo"></div>
+  <button id="rStart" class="big gold">Timed run <kbd>T</kbd></button>
   <button id="rExit" class="x">Leave range</button>
-  <button id="rScope" class="rb">SCOPE</button>
+  <button id="rScope" class="rb">AIM</button>
   <button id="rFire" class="rb fire">FIRE</button>
+  <button id="rReload" class="rb sm">RELOAD</button>
+  <button id="rSwap" class="rb sm">SWAP</button>
+  <button id="rNade" class="rb sm">💣2</button>
 </div>
 
 <div id="fishui" class="hidden">

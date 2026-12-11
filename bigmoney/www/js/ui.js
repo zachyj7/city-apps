@@ -14,11 +14,19 @@ export function toast(msg, cls = '') {
   setTimeout(() => t.remove(), 3100);
 }
 
+// Cards and chips are cut from the images Blender renders (assets/cards.png, assets/chips.png).
 export function card(c, cls = '') {
   if (c == null) return '';
-  if (c < 0) return `<span class="card back ${cls}"></span>`;
-  const s = (c / 13) | 0;
-  return `<span class="card ${s === 1 || s === 2 ? 'red' : ''} ${cls}"><b>${RANKS[c % 13]}</b><i>${SUITS[s]}</i></span>`;
+  if (c < 0) return `<span class="card back ${cls}" role="img" aria-label="face-down card"></span>`;
+  const r = c % 13, s = (c / 13) | 0;
+  return `<span class="card ${cls}" role="img" aria-label="${RANKS[r]}${SUITS[s]}" style="background-position:${(r * 100 / 13).toFixed(3)}% ${(s * 100 / 3).toFixed(3)}%"></span>`;
+}
+const CHIP_V = [1, 5, 25, 100, 500, 1000, 5000];
+// The chip for a denomination, or for an amount the biggest chip that fits in it.
+export function chip(v, cls = '') {
+  let n = CHIP_V.indexOf(v);
+  if (n < 0) { n = 0; CHIP_V.forEach((d, i) => { if (d <= v) n = i; }); }
+  return `<span class="pchip ${cls}" role="img" aria-label="${fmt(CHIP_V[n])} chip" style="background-position:${(n % 4) * 100 / 3}% ${(n >> 2) * 100}%"></span>`;
 }
 
 let onClose = null;
