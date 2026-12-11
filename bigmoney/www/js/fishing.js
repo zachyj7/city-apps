@@ -57,7 +57,7 @@ export function exitFishing() {
 
 function hud(msg) {
   const lab = { idle: 'CAST', charge: 'CAST', cast: '…', wait: 'REEL IN', bite: 'HOOK!', reel: 'REEL', done: 'CAST' }[F.phase];
-  $('#fAct').textContent = lab;
+  $('#fAct b').textContent = lab;
   $('#fAct').classList.toggle('alert', F.phase === 'bite');
   $('#fBars').classList.toggle('hidden', F.phase !== 'reel' && F.phase !== 'charge');
   $('#fBars').classList.toggle('charge', F.phase === 'charge');
@@ -66,6 +66,8 @@ function hud(msg) {
 
 function press(down) {
   if (!F.on) return;
+  // the catch hold-up always plays out: clicks during it do nothing (so a habit click can't skip it)
+  if (show && !show.back && show.t < 4) { F.held = false; return; }
   F.held = down;
   if (down) {
     if (F.phase === 'idle' || F.phase === 'done') { if (show) { G.scene.remove(show.o); if (!show.back) Object.assign(G.cam, { yaw: show.yaw0, dist: show.dist0, pitch: show.pitch0 }); show = null; G.anim = 2; if (G.me.held) G.me.held.visible = true; } F.phase = 'charge'; F.power = 0; F.dir = 1; hud('Let go to cast.'); }

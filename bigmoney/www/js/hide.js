@@ -1,4 +1,4 @@
-// Hide mode: one click (the 📊 button, always on screen) or Escape at any time covers the game with a plain-looking
+// Hide mode: Escape at any time covers the game with a plain-looking
 // spreadsheet that keeps typing numbers down a column. The tab title changes, sound stops and the game takes no input.
 // Escape again, or the "Sheet2" tab at the bottom, brings the casino back.
 import { G } from './state.js';
@@ -96,11 +96,6 @@ export function hide(v = !on) {
 
 export function initHide() {
   build();
-  const b = document.createElement('button');
-  b.id = 'bHide'; b.setAttribute('aria-label', 'Hide the game'); b.title = 'Hide the game (Esc)';
-  b.textContent = '🙈';
-  b.onclick = e => { e.stopPropagation(); hide(true); };
-  document.body.appendChild(b);
   // Escape always toggles it, before any other key handler sees the key
   addEventListener('keydown', e => {
     if (e.key !== 'Escape' && e.code !== 'Escape') { if (on && !e.target.closest?.('#hide')) e.stopImmediatePropagation(); return; }

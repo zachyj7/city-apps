@@ -26,7 +26,7 @@ A third-person online casino you walk around in. Play money only.
 - **Cashier** – new players start with $10,000; daily bonus, and a $2,500 house comp when you're under $1,000.
 - **Chat and emotes** – a chat dock (Enter), quick phrases, speech bubbles over heads, and 16 emotes (G, then 1–0).
 - **Regulars** – a few people who wander the floor and talk to you when you walk up.
-- **Hide mode** – the 🙈 button (always on screen) or **Esc** at any time covers the game with a spreadsheet that types
+- **Hide mode** – **Esc** at any time covers the game with a spreadsheet that types
   down a column, renames the tab and mutes the sound. Esc again (or the Sheet2 tab) brings the game back.
 
 ## Run it

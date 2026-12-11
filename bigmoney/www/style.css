@@ -203,7 +203,11 @@ body.fps #chathint { display: none; }
 .bar.ten i { background: #6cff8a; } .bar.ten i.hot { background: #ff4a4a; }
 .bar span { position: absolute; inset: 0; text-align: center; font-size: 11px; font-weight: 700; line-height: 19px; text-shadow: 0 1px 2px #000; }
 #fBars.charge .ten { display: none; } #fBars.charge .bar span { visibility: hidden; }
-#fAct { left: 50%; bottom: max(30px, calc(env(safe-area-inset-bottom) + 20px)); transform: translateX(-50%); min-width: 190px; padding: 18px; font-size: 18px; touch-action: none; }
+/* a big round button on the right, where a thumb rests, with a rod badge beside it */
+#fAct { right: max(96px, 11vw); left: auto; bottom: max(34px, calc(env(safe-area-inset-bottom) + 24px)); width: 128px; height: 128px; min-width: 0; padding: 0; border-radius: 50%; font-size: 21px; letter-spacing: .04em; touch-action: none; display: grid; place-items: center; box-shadow: 0 6px 22px rgba(0, 0, 0, .45), inset 0 -5px 0 rgba(0, 0, 0, .18); }
+#fAct .rod { position: absolute; left: -26px; top: -12px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: rgba(10, 4, 8, .75); border: 2px solid #ffd56b; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); pointer-events: none; }
+#fAct:active { transform: scale(.96); }
+@media (max-width: 600px) { #fAct { width: 108px; height: 108px; font-size: 18px; right: max(84px, env(safe-area-inset-right)); } }
 #fAct.alert { background: linear-gradient(#ff8a8a, #e02030); color: #fff; animation: pulse .4s infinite; }
 #fExit { left: max(12px, env(safe-area-inset-left)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 20px)); }
 #fishui.shake #fBars { animation: shake .12s infinite; }
@@ -312,9 +316,7 @@ body.seated #btns { opacity: .35; } body.seated #chatbox:not(.open) { opacity: .
 }
 
 /* hide mode: the game under a spreadsheet */
-#bHide { position: fixed; z-index: 60; top: max(10px, env(safe-area-inset-top)); right: calc(max(10px, env(safe-area-inset-right)) + 150px); width: 42px; height: 42px; border-radius: 12px; background: rgba(10, 4, 8, .6); border: 1px solid var(--line); font-size: 19px; }
-body.hiding #bHide { display: none; }
-#hide { position: fixed; inset: 0; z-index: 1000; background: #fff; color: #222; font: 13px/1.2 Calibri, Carlito, "Segoe UI", Arial, sans-serif; display: flex; flex-direction: column; cursor: default; user-select: none; }
+body.hiding #hide { position: fixed; inset: 0; z-index: 1000; background: #fff; color: #222; font: 13px/1.2 Calibri, Carlito, "Segoe UI", Arial, sans-serif; display: flex; flex-direction: column; cursor: default; user-select: none; }
 #hide.hidden { display: none; }
 #hide .xbar { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; background: #217346; color: #fff; }
 #hide .xlogo { font-size: 20px; } #hide .xsaved { opacity: .75; font-size: 12px; } #hide .xsp { flex: 1; }
