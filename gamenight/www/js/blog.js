@@ -298,6 +298,15 @@ in the top bulb and piles up in the bottom, with the minutes and seconds next to
 turns red and pulses, and the player whose turn it is hears a soft tick each of the last five. When time runs
 out, a correct play already on the table still counts; anything else goes back on the rack and the player draws
 a tile, with "Time's up!" on the pop-up.</p>
+<p><i>Added 10 December 2026:</i> a <b>holding hand</b>, off unless "Hold tiles for my next turn" is switched on in
+Settings. A picture of a balled-up fist stands on top of the little rack under your webcam (it floats over the page, because the webcam card clips anything that sticks out of it). Drag tiles into it, or choose
+them and tap it, and they leave the rack, leaving gaps, while a gold badge on the fist counts them. Pointing at the
+fist (or tapping it on a touch screen) opens it into a picture of an open hand, and the held tiles lie on its palm, faint, like
+ghosts. On your turn the fist glows, the tiles brighten, and you pick them off the palm and drop them on the table
+or back into any rack slot. It all lives on your own screen: to the game those tiles never left your rack, so
+nothing new goes over the network, and the hand is kept per tab in <code>sessionStorage</code> so a reload doesn't
+empty it. A new deal does. Tiles dragged off the table into the fist come back to your rack first, and Audrey's
+peek at Gabe's tiles shows what is in his hand too.</p>
 </section>
 
 <section id="b-look">

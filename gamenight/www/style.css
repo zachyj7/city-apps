@@ -1302,3 +1302,52 @@ html.dark #rackSizeBox input { accent-color: #f2f2f2; }
 .peekbar i { display: block; height: 100%; background: var(--gold); animation: peekdown var(--peekms, 5000ms) linear forwards; }
 @keyframes peekdown { from { width: 100%; } to { width: 0; } }
 @media (max-width: 640px) { .peekcard { --tw: 28px; --dw: 16px; } }
+
+/* ---------- the holding hand (Settings: Hold tiles for my next turn) ----------
+   A balled-up fist on top of the little rack under my webcam. Pointing at it (or tapping it) opens the hand, and the
+   tiles held for my turn lie on its palm, faint like ghosts; on my turn they brighten, ready to pick up. */
+/* fixed over the page and placed by script on top of the little rack under my webcam; under a carried tile (50) */
+.holdfist { position: fixed; z-index: 45; left: 0; top: 0; width: 50px; height: 74px; }
+.holdfist[hidden] { display: none; }
+.fistbtn {
+  position: absolute; inset: 0; border: 0; padding: 0; background: none; cursor: pointer; touch-action: none;
+  filter: drop-shadow(0 4px 5px rgba(0,0,0,.45)); transition: transform .15s;
+}
+.fistbtn:hover { transform: translateY(-2px) rotate(-3deg); }
+.fistart, .palmart { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-select: none; }
+/* a thick dark outline traced around each picture's edge (eight hard shadows, one each way) */
+.fistart, .palmart { --ol: #000; --ow: 3px; filter: drop-shadow(var(--ow) 0 0 var(--ol)) drop-shadow(calc(var(--ow) * -1) 0 0 var(--ol)) drop-shadow(0 var(--ow) 0 var(--ol)) drop-shadow(0 calc(var(--ow) * -1) 0 var(--ol)) drop-shadow(calc(var(--ow) * .7) calc(var(--ow) * .7) 0 var(--ol)) drop-shadow(calc(var(--ow) * -.7) calc(var(--ow) * .7) 0 var(--ol)) drop-shadow(calc(var(--ow) * .7) calc(var(--ow) * -.7) 0 var(--ol)) drop-shadow(calc(var(--ow) * -.7) calc(var(--ow) * -.7) 0 var(--ol)); }
+.palmart { --ow: 4px; }
+.fistcount {
+  position: absolute; right: -6px; top: -6px; min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box;
+  border-radius: 999px; background: var(--gold-hi, #ffd34d); color: #2a1a00; box-shadow: 0 0 0 2px #2a1a00, 0 3px 6px rgba(0,0,0,.4);
+  font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 26px; text-align: center; font-variant-numeric: tabular-nums;
+}
+.fistcount:empty { display: none; }
+/* my turn and something held: the fist glows gold to say "your tiles are in here" */
+.holdfist.full.myturn .fistbtn { animation: fistglow 1.4s ease-in-out infinite; }
+@keyframes fistglow { 50% { filter: drop-shadow(0 4px 5px rgba(0,0,0,.45)) drop-shadow(0 0 10px var(--gold-hi, #ffd34d)); } }
+
+/* open: the fist gives way to an open hand, its wrist where the fist was, growing up over the table */
+.holdfist .palm {
+  /* the picture keeps its shape (never stretched); the tiles sit on the palm, under the fingers */
+  position: absolute; left: -14px; bottom: -10px; width: 270px; aspect-ratio: 161 / 188; display: none;
+  filter: drop-shadow(0 8px 12px rgba(0,0,0,.5));
+}
+.holdfist.open .palm { display: block; animation: palmopen .14s ease-out; transform-origin: 50% 100%; }
+.holdfist.open .fistbtn { visibility: hidden; }
+@keyframes palmopen { from { transform: scale(.4); opacity: .3; } }
+.palm .palmart { position: absolute; inset: 0; z-index: -1; }
+.palmtiles {
+  --tw: 40px; --th: calc(var(--tw) * 1.34);
+  position: absolute; left: 29%; right: 11%; top: 47%; bottom: 15%;
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 6px 4px; font-size: 1rem;
+}
+.holdfist.many .palmtiles { --tw: 32px; gap: 5px 3px; }
+.holdfist.lots .palmtiles { --tw: 26px; gap: 4px 2px; }
+.palmtiles .tile.heldtile { opacity: .5; filter: saturate(.55); outline: 2px dashed rgba(255,255,255,.85); outline-offset: -3px; touch-action: none; }
+.holdfist.myturn .palmtiles .tile.heldtile { opacity: .9; filter: none; outline-color: var(--gold-hi, #ffd34d); }
+.palmtiles .tile.heldtile.sel { opacity: 1; filter: none; transform: translateY(-4px); }
+.holdfist.hidetiles .palmtiles .tile > * { visibility: hidden; }
+.palmmsg { margin: 0; text-align: center; color: #5a3519; font-family: var(--display); font-weight: 700; font-size: 15px; line-height: 1.25; }
+@media (prefers-reduced-motion: reduce) { .holdfist.full.myturn .fistbtn, .holdfist.open .palm { animation: none; } }

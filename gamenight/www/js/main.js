@@ -359,7 +359,7 @@ function moveSelected(target, pt) {
   const ids = selOrder([...A.sel]);
   if (!ids.length) return;
   if (!A.W) {   // not my turn: only rearranging my own rack
-    if (target.startsWith('rack')) toRack(ids.filter(id => A.order.includes(id)), target);
+    if (target.startsWith('rack')) { const mine = ids.filter(id => A.order.includes(id)); unhold(mine); toRack(mine, target); }
     A.sel.clear(); renderAll(); return;
   }
   const W = A.W;
@@ -370,6 +370,7 @@ function moveSelected(target, pt) {
     if (moving.length < ids.length) toast('Tiles that were already on the table have to stay there.');
     if (!moving.length) return;
   }
+  unhold(moving);
   A.hist.push(snapshotW());
   const clickShape = target === 'board' && !dropShape ? shapeOf(moving) : null;
   const mv = new Set(moving);
@@ -1223,6 +1224,8 @@ function myHand() {
   if (S.game === 'tiles') {
     const ids = rackIds() || [], own = new Set(ids);
     const rows = A.grid && A.grid.length ? A.grid.map(r => r.map(x => (x != null && own.has(x) ? x : null))) : [ids.slice()];
+    const held = ids.filter(id => A.held.has(id));
+    if (held.length) rows.push(held);
     return { g: 'tiles', rows };
   }
   if (S.game === 'dominoes' && Array.isArray(m.hand)) {
@@ -1505,6 +1508,7 @@ function renderRack() {
   rack.classList.toggle('hidetiles', !!A.hideTiles);
   const g = rack.querySelector('.grooves');
   renderSlotNums(rack, g, false);
+  renderHold();
   if (S && S.game !== 'tiles' && S.phase === 'play') { spaceTile().hidden = true; return; }
   if (!S || !m || !m.seat || S.phase === 'lobby') {
     g.style.gridTemplateColumns = '';
@@ -1513,7 +1517,7 @@ function renderRack() {
     spaceTile().hidden = true;
     return;
   }
-  const ids = rackIds();
+  const all = rackIds(), ids = all.filter(id => !A.held.has(id));
   A.cols = measureCols();
   // The rack got narrower: remember the wider layout, and put it back if the rack widens again before the
   // tiles are rearranged by hand.
@@ -1523,7 +1527,7 @@ function renderRack() {
   A.grid = fitGrid(A.grid, ids, A.cols);
   saveGrid();
   const mine = seatEls.get(pid);
-  if (mine) drawBacks(mine, ids.length, layOf(A.grid));
+  if (mine) drawBacks(mine, all.length, layOf(A.grid));
   sendLayout();
   // While dragging: a preview of where the tiles would land (shown faint), or gaps where they came from.
   const d = A.drag;
@@ -1540,7 +1544,7 @@ function renderRack() {
     const pts = openingPoints(A.W.startTable, A.W.startRack, groupsOf(A.W.pos)), ok = pts >= OPEN_POINTS;
     badge = `<span class="open30 show meter ${ok ? 'yes' : ''}" style="--p:${Math.min(100, Math.round(pts / OPEN_POINTS * 100))}%" title="Your first play has to add up to ${OPEN_POINTS}">${ic(ok ? 'check' : 'lock')}<b>${pts}</b>/${OPEN_POINTS}</span>`;
   }
-  $('#rackInfo').innerHTML = `${badge}<span>${ids.length}<span class="long"> tiles</span></span>`;
+  $('#rackInfo').innerHTML = `${badge}<span>${all.length}<span class="long"> tiles</span></span>`;
   placeSpaceTile();
   for (const b of document.querySelectorAll('#sorts .sortbtn')) {
     const by = b.dataset.act === 'sortnum' ? 'num' : 'col';
@@ -1552,6 +1556,7 @@ function renderRack() {
 }
 
 const rackIds = () => (A.W ? A.W.rack : A.order);
+const shownIds = () => rackIds().filter(id => !A.held.has(id));
 
 // Pressing the same sort button again puts the rack back how it was (as long as nothing changed since).
 const SORT_LABELS = { num: 'Sort 1-2-3', col: 'Sort colors' };
@@ -1565,7 +1570,7 @@ function sortRack(by) {
     return;
   }
   const before = cloneGrid(A.grid);
-  const ids = rackIds().slice();
+  const ids = shownIds();
   const cmp = by === 'num'
     ? (a, b) => { const x = tile(a), y = tile(b); return x.j - y.j || x.n - y.n || x.c - y.c || a - b; }
     : (a, b) => { const x = tile(a), y = tile(b); return x.c - y.c || x.n - y.n || a - b; };
@@ -1623,7 +1628,7 @@ function sortRack(by) {
   });
   flip($('#rack .grooves'), () => {
     A.grid = g;
-    A.sortUndo = { by, before, after: JSON.stringify(fitGrid(cloneGrid(g), rackIds(), A.cols)) };
+    A.sortUndo = { by, before, after: JSON.stringify(fitGrid(cloneGrid(g), shownIds(), A.cols)) };
     renderRack();
   });
 }
@@ -1665,6 +1670,106 @@ function flip(container, change) {
   document.body.offsetWidth;   // apply the starting positions before animating
   for (const el of moved) { el.style.transition = 'transform .18s ease-out'; el.style.transform = ''; }
 }
+
+/* ---------------- the holding hand (a setting, off unless turned on) ----------------
+   A balled-up fist stands on top of the little rack under my webcam. Tiles dragged into it (or chosen, then the fist
+   tapped) leave the rack and are held there for my next turn. Pointing at the fist opens the hand: the tiles
+   lie on its palm, faint, like ghosts. On my turn I pick them off the palm and put them on the table, or back
+   on the rack at any time. Only this screen knows: to the game they are still in my rack (still counted, still
+   mine), so nothing is sent and nobody else sees the hand. */
+A.fist = !!store.get('fist', false);
+A.held = new Set();
+let heldRound = null, heldFor = null;
+const heldKey = () => 'jg-held-' + A.code;
+function saveHeld() { try { sessionStorage.setItem(heldKey(), JSON.stringify({ round: heldRound, ids: [...A.held] })); } catch (e) { /* ignore */ } }
+function loadHeld() {
+  A.held = new Set(); heldRound = null;
+  try { const h = JSON.parse(sessionStorage.getItem(heldKey())); if (h && Array.isArray(h.ids)) { A.held = new Set(h.ids.filter(Number.isInteger)); heldRound = h.round; } } catch (e) { /* ignore */ }
+}
+// Only tiles still in my rack stay held, and only for this round: a new deal (or watching) empties the hand.
+function pruneHeld(on) {
+  if (heldFor !== A.code) { heldFor = A.code; loadHeld(); }
+  const S = A.S;
+  if (!S || S.game !== 'tiles' || S.phase !== 'play') return;
+  const own = new Set(on && heldRound === S.round ? rackIds() : []);
+  heldRound = S.round;
+  let gone = false;
+  for (const id of A.held) if (!own.has(id)) { A.held.delete(id); gone = true; }
+  if (gone) saveHeld();
+}
+function holdTiles(ids) {
+  const W = A.W;
+  const ok = ids.filter(id => rackIds().includes(id) || (W && W.startRack.includes(id)));
+  if (ok.length < ids.length) toast('Only your own tiles can go in your hand.');
+  // tiles of mine put on the table this turn come back off it first
+  if (W && ok.some(id => W.pos[id])) { A.sel.clear(); for (const id of ok) A.sel.add(id); moveSelected('rack'); }
+  for (const id of ok) A.held.add(id);
+  saveHeld();
+  A.sel.clear(); A.wide = null;
+  renderAll();   // (an open hand stays open, so the tile is seen landing on the palm)
+}
+function unhold(ids) {
+  let any = false;
+  for (const id of ids) if (A.held.delete(id)) any = true;
+  if (any) saveHeld();
+}
+let holdT = 0;
+function setHoldOpen(open) {
+  const el = $('#holdFist');
+  clearTimeout(holdT);
+  if (el) el.classList.toggle('open', !!open);
+}
+const FIST_IMG = `<img class="fistart" src="img/hand-fist.png" alt="" draggable="false">`;
+const PALM_IMG = `<img class="palmart" src="img/hand-palm.png" alt="" draggable="false">`;
+function renderHold() {
+  const S = A.S, m = me();
+  const on = !!(A.fist && S && S.game === 'tiles' && S.phase === 'play' && m && m.seat);
+  pruneHeld(on);
+  let el = $('#holdFist');
+  if (!on) { if (el) el.hidden = true; return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'holdFist'; el.className = 'holdfist';
+    el.innerHTML = `<div class="palm" role="group" aria-label="Tiles held for your turn">${PALM_IMG}<div class="palmtiles"></div></div>
+      <button type="button" class="fistbtn" data-act="hold" aria-label="Your holding hand" title="Drag tiles here to hold them for your turn">${FIST_IMG}<b class="fistcount"></b></button>`;
+    // a mouse pointing at it opens it; it closes a moment after the mouse leaves (a finger taps it instead)
+    el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') setHoldOpen(true); });
+    el.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && !A.drag && !el.classList.contains('open')) setHoldOpen(true); });
+    el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !A.drag) { clearTimeout(holdT); holdT = setTimeout(() => setHoldOpen(false), 250); } });
+    document.body.appendChild(el);
+  }
+  el.hidden = false;
+  placeFist();
+  const lifted = new Set(A.drag ? A.drag.ids : []);
+  const shown = [...A.held].filter(id => !lifted.has(id));
+  el.classList.toggle('full', shown.length > 0);
+  el.classList.toggle('myturn', !!myTurn());
+  el.classList.toggle('hidetiles', !!A.hideTiles);
+  el.classList.toggle('many', shown.length > 6 && shown.length <= 12);
+  el.classList.toggle('lots', shown.length > 12);
+  el.querySelector('.fistcount').textContent = shown.length || '';
+  el.querySelector('.fistbtn').setAttribute('aria-label', shown.length ? `Your holding hand: ${shown.length} tile${shown.length > 1 ? 's' : ''}` : 'Your holding hand (empty)');
+  const html = shown.length ? shown.map(id => tileHTML(id, 'heldtile')).join('')
+    : `<p class="palmmsg">Drag tiles here to hold them for your turn</p>`;
+  const box = el.querySelector('.palmtiles');
+  if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+}
+// The fist stands on top of the little rack under my webcam. It lives outside the webcam card (which clips
+// whatever sticks out of it, and the open hand is much bigger than the card), so it is placed over it by hand.
+function placeFist() {
+  const el = $('#holdFist'), mine = seatEls.get(pid);
+  const mr = el && !el.hidden && mine && mine.isConnected && mine.querySelector('.minirack');
+  if (!mr) { if (el) el.style.visibility = 'hidden'; return; }
+  const r = mr.getBoundingClientRect();
+  if (!r.width) { el.style.visibility = 'hidden'; return; }
+  el.style.visibility = '';
+  el.style.left = Math.round(r.left + 6) + 'px';
+  el.style.top = Math.round(r.top - el.offsetHeight + 18) + 'px';
+}
+window.addEventListener('resize', () => placeFist());
+setInterval(placeFist, 500);   // the webcams column can shift (people joining, scrolling) without a redraw here
+// a tap anywhere else closes an open hand
+document.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('#holdFist'))) setHoldOpen(false); });
 
 /* ---------------- tapping and dragging ---------------- */
 
@@ -1792,7 +1897,7 @@ function placeOnRack(g, ids, off, grab, pr, pc, left) {
 }
 
 function startDrag(id) {
-  if (press && press.el && press.el.closest('#rack, #board')) holdTouched(press.el);
+  if (press && press.el && press.el.closest('#rack, #board, #holdFist')) holdTouched(press.el);
   if (!A.sel.has(id)) { A.sel.clear(); A.sel.add(id); }
   const ids = selOrder([...A.sel]);
   ghost = document.createElement('div');
@@ -1879,9 +1984,12 @@ document.addEventListener('pointermove', e => {
   if (e.clientX - d.ax > 14 || (d.dir > 0 && e.clientX > d.ax)) { d.dir = 1; d.ax = e.clientX; }
   else if (d.ax - e.clientX > 14 || (d.dir < 0 && e.clientX < d.ax)) { d.dir = -1; d.ax = e.clientX; }
   const el = document.elementFromPoint(e.clientX, e.clientY);
-  const overRack = el && el.closest('#rack');
+  const overFist = el && el.closest('#holdFist');
+  const overRack = !overFist && el && el.closest('#rack');
+  d.fist = !!overFist;
+  if ($('#holdFist')) setHoldOpen(d.fist);
   const canRack = !A.W || d.ids.every(id => A.W.startRack.includes(id));
-  d.over = !!(!overRack && A.W && A.bu && el && el.closest('main'));
+  d.over = !!(!overRack && !overFist && A.W && A.bu && el && el.closest('main'));
   // The tiles being carried are drawn at the size they will be where they land, right under the finger.
   const tw = d.over ? A.bu.bw : d.rtw, th = Math.round(tw * 1.34);
   const gap = d.over ? 4 : GAP, rgap = d.over ? 16 : 12;
@@ -1981,7 +2089,8 @@ document.addEventListener('pointerup', () => {
   const d = endDrag();
   dropShape = { off: d.off, grab: d.grab };   // the group lands in the shape it was carried in
   try {
-    if (d.slot) flip(null, () => moveSelected('rackslot:' + d.slot));
+    if (d.fist) holdTiles(d.ids);
+    else if (d.slot) flip(null, () => moveSelected('rackslot:' + d.slot));
     else if (d.over && A.W && $('#board')) moveSelected('board', boardPoint(d.gx, d.gy));
     else { A.sel.clear(); flip(null, renderAll); }
   } finally { dropShape = null; }
@@ -1989,7 +2098,7 @@ document.addEventListener('pointerup', () => {
 document.addEventListener('pointercancel', () => {
   if (!press) return;
   const p = press; press = null;
-  if (p.drag) { endDrag(); A.sel.clear(); renderAll(); }
+  if (p.drag) { endDrag(); A.sel.clear(); setHoldOpen(false); renderAll(); }
 });
 
 
@@ -2000,7 +2109,7 @@ let band = null, noClickUntil = 0;
 document.addEventListener('pointerdown', e => {
   if (e.pointerType !== 'mouse' || e.button !== 0 || press || !A.S || A.S.phase !== 'play') return;
   const t = e.target;
-  if (!t.closest || t.closest('.tile[data-id], button, input, a, .ghost, #spaceTile')) return;
+  if (!t.closest || t.closest('.tile[data-id], button, input, a, .ghost, #spaceTile, #holdFist')) return;
   // the open space in the webcam columns beside the table works too (not on a webcam itself)
   const side = t.closest('#seatsL, #seatsR') && !t.closest('.seat');
   if (!(t.closest('main, #rack') || side) || !tiles()) return;
@@ -2263,6 +2372,7 @@ document.addEventListener('click', e => {
   else if (act === 'peek') peekGabe();
   else if (act === 'hidetiles') { A.hideTiles = !A.hideTiles; renderMe(); }
   else if (act === 'slotnums') { A.slotNums = !A.slotNums; try { localStorage.setItem('jg-slotnums', A.slotNums ? '1' : ''); } catch (e) { /* private */ } renderMe(); }
+  else if (act === 'hold') { if (A.sel.size) holdTiles(selOrder([...A.sel])); else setHoldOpen(!$('#holdFist').classList.contains('open')); }
   else if (act === 'fit') { A.fit = !A.fit; try { localStorage.setItem('jg-fit', A.fit ? '1' : ''); } catch (e) { /* private */ } renderAll(); }
   else if (act === 'sortnum') sortRack('num');
   else if (act === 'sortcol') sortRack('col');
@@ -2327,6 +2437,12 @@ $('#darkOn').checked = !!store.get('dark', false);
 $('#darkOn').addEventListener('change', e => { store.set('dark', e.target.checked); setDark(e.target.checked); });
 $('#shapesOn').checked = A.shapes;
 $('#shapesOn').addEventListener('change', e => { A.shapes = e.target.checked; store.set('shapes', A.shapes); renderCenter(); renderRack(); });
+$('#fistOn').checked = A.fist;
+$('#fistOn').addEventListener('change', e => {
+  A.fist = e.target.checked; store.set('fist', A.fist);
+  if (!A.fist && A.held.size) { A.held.clear(); saveHeld(); }   // turned off: anything held goes back on the rack
+  renderAll();
+});
 $('#soundOn').checked = A.sound;
 $('#soundOn').addEventListener('change', e => { A.sound = e.target.checked; store.set('sound', A.sound); if (A.sound) beep(660, 0.12); });
 $('#volList').addEventListener('input', e => {
