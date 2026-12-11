@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Night · City Apps</title>
+<meta name="description" content="Family game night online for up to 8 people, with everyone's face around the table. Number Tiles, Blackjack, Color Clash, Idiot, Hearts, Dominoes, Chess, Checkers and Mancala.">
+<meta property="og:title" content="Game Night · City Apps">
+<meta property="og:image" content="../../img/gamenight.png">
+<meta name="theme-color" content="#0c5a37">
+<link rel="icon" href="../../img/gamenight.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../../style.css">
+<script type="module" src="../../play.js"></script>
+</head>
+<body style="--accent:#f7c600;--deep:#0c5a37">
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="../../"><img src="../../img/logo.svg" alt="" width="30" height="30">City Apps</a>
+    <nav aria-label="Games">
+      <a href="../gamenight/" aria-current="page">Game Night</a>
+      <a href="../hourfall/">Hourfall</a>
+      <a href="../bigmoney/">Big Money</a>
+      <a href="../clockrate/">Clock Rate</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="ghero">
+    <div class="wrap">
+      <div>
+        <img class="icon" src="../../img/gamenight.svg" alt="" width="72" height="72">
+        <h1>Game Night</h1>
+        <p class="tagline">Family game night online, with everyone's face around the table.</p>
+        <div class="tags"><span>Up to 8 players</span><span>Webcams</span><span>Computer players</span><span>9 games</span></div>
+        <div class="actions">
+          <a class="btn" href="../../gamenight/"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Play Game Night</a>
+          <a class="btn ghost" href="#play">Play on this page</a>
+        </div>
+      </div>
+      <img class="shot" src="../../img/gamenight.png" alt="The Game Night join screen" width="1280" height="800">
+    </div>
+  </section>
+
+  <section class="player wrap" id="play">
+    <h2>Play</h2>
+    <div class="stage" data-src="../../gamenight/" data-title="Game Night">
+      <div class="poster" style="background-image:url(../../img/gamenight.png)"><button class="btn" type="button">Start Game Night</button></div>
+    </div>
+    <div class="stagebar">
+      <button type="button" data-act="restart">Reload</button>
+      <button type="button" data-act="full">Full screen</button>
+      <a href="../../gamenight/">Open on its own page</a>
+    </div>
+    <p class="note">Your browser will ask to use your camera and microphone when you turn your camera on. For the biggest table, use full screen or open it on its own page.</p>
+  </section>
+
+  <section class="about wrap">
+    <div>
+      <h2>About</h2>
+      <p>Everyone opens the same link, picks their name and joins a lobby. The first person in is the host: they pick the game, change its settings, add computer players if you're short, and start it. Faces stay on screen the whole game, so it feels like sitting around the kitchen table.</p>
+      <p>Nine games, all with big, high-contrast pieces that are easy to see:</p>
+      <ul>
+        <li><strong>Number Tiles</strong>: tile rummy. Build runs and groups, rearrange the table, empty your rack first.</li>
+        <li><strong>Dominoes</strong>: Mexican Train with house rules, including community trains and starting a stuck player's train.</li>
+        <li><strong>Color Clash</strong>: match the color or number. +2s and +4s stack, and the total keeps growing.</li>
+        <li><strong>Blackjack</strong> against a computer dealer, with fake money.</li>
+        <li><strong>Hearts</strong> and <strong>Idiot</strong>, the classic card games.</li>
+        <li><strong>Chess</strong>, <strong>Checkers</strong> and <strong>Mancala</strong> for two, while everyone else watches.</li>
+      </ul>
+      <p>Lifetime stats keep track of who has won what, a jukebox plays the same song for everyone, and you can tap someone's face to whisper to them or challenge them to rock paper scissors.</p>
+    </div>
+    <aside>
+      <h3>Getting everyone in</h3>
+      <p>Send the link and agree on a lobby name. Open lobbies are also listed on the start screen, so you can just tap one.</p>
+      <h3>What you need</h3>
+      <ul>
+        <li>A recent Chrome, Safari or Edge, on a phone, tablet or computer.</li>
+        <li>A webcam if you want your face at the table (it's optional).</li>
+      </ul>
+      <h3>Not enough people?</h3>
+      <p>The host can add Easy, Medium or Hard computer players to any game.</p>
+    </aside>
+  </section>
+
+  <section class="more wrap">
+    <h2>More games</h2>
+    <div class="row">
+      <a href="../hourfall/"><img src="../../img/hourfall.svg" alt=""><span>Hourfall<small>Open-world RPG</small></span></a>
+      <a href="../bigmoney/"><img src="../../img/bigmoney.svg" alt=""><span>Big Money<small>3D online casino</small></span></a>
+      <a href="../clockrate/"><img src="../../img/clockrate.svg" alt=""><span>Clock Rate<small>Daily speedruns</small></span></a>
+    </div>
+  </section>
+</main>
+
+<footer><div class="wrap"><a href="../../">City Apps</a><span>Free to play. No ads, no real money.</span></div></footer>
+</body>
+</html>

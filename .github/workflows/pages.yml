@@ -1,4 +1,4 @@
-# Publishes Clock Rate (www/), Hourfall, Big Money and Jensen Games to GitHub Pages every time main changes.
+# Publishes Clock Rate, Hourfall, Big Money and Game Night to GitHub Pages every time main changes.
 name: Deploy to GitHub Pages
 
 on:
@@ -24,17 +24,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      # Clock Rate is served at the site root, Hourfall under /hourfall/, Big Money under /bigmoney/, Jensen Games under /jensengames/
-      # (the old Family Tiles address, /familytiles/, sends people on to it).
+      # The City Apps home page (home/www) is the site root, with a page per game at /games/<game>/.
+      # Each game itself has its own folder: /clockrate/, /hourfall/, /bigmoney/, /gamenight/.
+      # Game Night's older addresses send people (and their invite links) on to /gamenight/.
       - name: Assemble site
         run: |
           mkdir _site
-          cp -r www/. _site/
+          cp -r home/www/. _site/
+          cp -r clockrate/www _site/clockrate
           cp -r hourfall/www _site/hourfall
           cp -r bigmoney/www _site/bigmoney
-          cp -r jensengames/www _site/jensengames
-          mkdir -p _site/familytiles
-          printf %s "<!doctype html><meta charset=utf-8><title>Jensen Games</title><script>location.replace('../jensengames/'+location.search)</script><a href=../jensengames/>Family Tiles is now Jensen Games</a>" > _site/familytiles/index.html
+          cp -r gamenight/www _site/gamenight
+          for old in familytiles jensengames; do
+            mkdir -p _site/$old
+            printf %s "<!doctype html><meta charset=utf-8><title>Game Night</title><script>location.replace('../gamenight/'+location.search)</script><a href=../gamenight/>This is now Game Night</a>" > _site/$old/index.html
+          done
+          # The site moved from zachyj7.github.io/city-apps/ to games.thezachjensen.com. migrate.js (from home/www)
+          # brings each device's saves across on its first visit, so it goes first in every page's <head>.
+          for f in _site/index.html _site/games/*/index.html _site/clockrate/index.html _site/hourfall/index.html _site/bigmoney/index.html _site/gamenight/index.html; do
+            grep -q '<head>' "$f" || { echo "no <head> in $f"; exit 1; }
+            sed -i '0,/<head>/s##<head><script src="/migrate.js"></script>#' "$f"
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
