@@ -106,9 +106,12 @@ export function openMenu() {
     <div class="row"><input id="nm" maxlength="16" value="${esc(S.name)}" placeholder="Your name"><button class="chip" id="sv">Rename</button></div>
     <button class="big" id="wd">Wardrobe</button>
     <button class="big" id="snd">Sound: ${S.sound ? 'on' : 'off'}</button>
+    <button class="big" id="pub">Show this room on the home screen: ${S.showRoom ? 'on' : 'off'}</button>
+    <p class="dim" id="pubn">${G.net && G.net.ws ? 'When it\'s on, anyone on the Big Money home screen can see your room and join it while you\'re here.' : 'Rooms can only be listed when connected to the Big Money server.'}</p>
     <p class="dim">Move: WASD or the left stick. Look: drag. Interact: E or the gold button. Chat: Enter.</p>`;
   b.querySelector('#cp').onclick = () => { navigator.clipboard && navigator.clipboard.writeText(link).then(() => toast('Link copied'), () => {}); b.querySelector('#lnk').select(); };
-  b.querySelector('#sv').onclick = () => { const n = b.querySelector('#nm').value.trim().slice(0, 16); if (n) { S.name = n; save(); G.me.setName(''); G.send({ t: 'look', look: S.look, name: n }); toast('Name changed'); } };
+  b.querySelector('#sv').onclick = () => { const n = b.querySelector('#nm').value.trim().slice(0, 16); if (n) { S.name = n; save(); G.me.setName(''); G.send({ t: 'look', look: S.look, name: n }); if (S.showRoom) G.send({ t: 'list', on: true, name: n }); toast('Name changed'); } };
   b.querySelector('#wd').onclick = () => { closePanel(); openShop(false); };
+  b.querySelector('#pub').onclick = e => { S.showRoom = !S.showRoom; save(); G.send({ t: 'list', on: S.showRoom, name: S.name }); e.target.textContent = 'Show this room on the home screen: ' + (S.showRoom ? 'on' : 'off'); toast(S.showRoom ? 'Your room is on the home screen' : 'Your room is hidden'); };
   b.querySelector('#snd').onclick = e => { S.sound = !S.sound; save(); e.target.textContent = 'Sound: ' + (S.sound ? 'on' : 'off'); };
 }

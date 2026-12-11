@@ -21,6 +21,8 @@ A third-person online casino you walk around in. Play money only.
   each arena's pressbox. The room referee holds the health, so a client can't heal itself.
 - **Fishing** – cast, hook, fight the line, then hold your catch up for the camera. Fish go in your bag and sell at the
   Tackle Shop (worth ten times what they used to be). A 20-node upgrade tree and a 16-fish log.
+- **Open rooms** – rooms run on a Cloudflare Worker (`worker/`). Turn on "Show this room on the home screen" in the ☰
+  menu and your room is listed on the title screen, with a Join button, for as long as you're in it.
 - **Cashier** – new players start with $10,000; daily bonus, and a $2,500 house comp when you're under $1,000.
 - **Chat and emotes** – a chat dock (Enter), quick phrases, speech bubbles over heads, and 16 emotes (G, then 1–0).
 - **Regulars** – a few people who wander the floor and talk to you when you walk up.

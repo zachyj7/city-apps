@@ -14,13 +14,16 @@ const copy = m => JSON.parse(JSON.stringify(m));
 // The deployed rooms Worker (bigmoney/worker, `wrangler deploy`).
 const ROOMS_URL = 'wss://bigmoney-rooms.gamenight-video-worker.workers.dev';
 // ?worker=<url> tries another Worker; on localhost `npm run dev` in worker/ serves one on port 8788; ?p2p forces peer-to-peer.
-function roomsUrl() {
+export function roomsUrl() {
   const q = new URLSearchParams(location.search);
   if (q.has('p2p')) return '';
   if (q.get('worker')) return q.get('worker').replace(/^http/, 'ws');
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && q.has('local')) return 'ws://localhost:8788';
   return ROOMS_URL;
 }
+
+// The rooms people chose to show on the home screen (only with the Worker).
+export function lobbiesUrl() { const u = roomsUrl(); return u ? u.replace(/^ws/, 'http') + '/lobbies' : ''; }
 
 export class Net {
   constructor(code, cfg, h) {

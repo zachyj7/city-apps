@@ -7,7 +7,7 @@ import { initNPCs, updateNPCs, npcCrowd } from './npcs.js';
 import { initHide, hide } from './hide.js';
 initHide();
 import { makeAvatar } from './avatar.js';
-import { Net } from './net.js';
+import { Net, lobbiesUrl } from './net.js';
 import { openSlots } from './slots.js';
 import { initTables, onBJ, onPK, onHole, tablesLost, openBJ, openPK, standUp } from './tables.js';
 import { updateBJ3D } from './bj3d.js';
@@ -53,6 +53,19 @@ $('#play').onclick = async () => {
   } catch (e) { $('#load').textContent = 'Could not load the casino. Check your connection and reload.'; console.error(e); return; }
   begin();
 };
+// Open rooms: anyone who turned on "Show this room on the home screen" and is in their room right now.
+async function showLobbies() {
+  if ($('#title').classList.contains('hidden')) return;
+  const url = lobbiesUrl();
+  if (url) try {
+    const list = await fetch(url).then(r => r.json());
+    $('#lobbies').classList.toggle('hidden', !list.length);
+    $('#lobbylist').innerHTML = list.map(r => `<button class="lobby" data-code="${esc(r.code)}"><span><b>${esc(r.name)}'s room</b><small>${esc(r.code)}</small></span><span class="n">${r.players} 👤</span><span class="join">Join</span></button>`).join('');
+    $('#lobbylist').querySelectorAll('[data-code]').forEach(x => x.onclick = () => { $('#room').value = x.dataset.code; $('#play').click(); });
+  } catch (e) { /* offline: no list */ }
+  setTimeout(showLobbies, 8000);
+}
+showLobbies();
 $('#name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#play').click(); });
 
 function begin() {
@@ -65,7 +78,7 @@ function begin() {
   if (back > 0) { S.pend.bj = S.pend.pk = 0; addMoney(back, true); setTimeout(() => toast(`${fmt(back)} from your last table was returned.`), 1500); }
   const L = G.layout;
   G.net = new Net(G.roomCode, { bj: L.bj.map(t => ({ id: t.id, min: t.min, max: t.max, seats: t.seats.length })), pk: L.pk.map(t => ({ id: t.id, sb: t.sb, bb: t.bb, min: t.min, max: t.max, seats: t.seats.length })) },
-    { onOpen: () => G.send({ t: 'hello', name: S.name, look: S.look }), onMsg, onLost, onStatus });
+    { onOpen: () => { G.send({ t: 'hello', name: S.name, look: S.look }); if (S.showRoom) G.send({ t: 'list', on: true, name: S.name }); }, onMsg, onLost, onStatus });
   G.send = m => G.net.send(m);
   G.net.start();
   G.mode = 'walk';

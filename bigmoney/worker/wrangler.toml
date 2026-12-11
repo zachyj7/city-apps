@@ -8,9 +8,18 @@ workers_dev = true
 name = "ROOMS"
 class_name = "RoomDO"
 
+# The list of rooms shown on the home screen.
+[[durable_objects.bindings]]
+name = "DIR"
+class_name = "Directory"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Directory"]
 
 # Per-address limit on opening sockets, so a script can't run up the bill (namespace_id: any number unique to the account).
 [[ratelimits]]

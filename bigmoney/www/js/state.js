@@ -1,7 +1,7 @@
 // Save data, the shared game context, and the catalogues of things to buy.
 const KEY = 'bigmoney.v1';
 const fresh = () => ({
-  name: '', money: 10000, sound: true,
+  name: '', money: 10000, sound: true, showRoom: false,
   owned: { hair_short: 1, outfit_tux: 1 },
   look: { skin: 0, hairColor: 0, hair: 'hair_short', outfit: 'outfit_tux', hat: '', eye: '', neck: '', back: '' },
   fish: { up: {}, log: {}, caught: 0 },

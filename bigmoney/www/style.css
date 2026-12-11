@@ -391,3 +391,12 @@ body.fps #bJump { right: 140px; bottom: max(256px, calc(env(safe-area-inset-bott
 
 .trybar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border-radius: 12px; background: rgba(255, 200, 60, .1); border: 1px solid rgba(255, 200, 60, .4); }
 .trybar > span { flex: 1 1 100%; } .trybar small { opacity: .7; }
+
+/* open rooms on the home screen */
+#lobbies { margin-top: 16px; text-align: left; }
+#lobbies h3 { margin: 0 0 8px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .75; }
+#lobbylist { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+.lobby { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,215,120,.25); color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.lobby:hover { background: rgba(255,215,120,.14); }
+.lobby > span:first-child { flex: 1; display: flex; flex-direction: column; }
+.lobby small { opacity: .6; } .lobby .n { opacity: .8; } .lobby .join { color: #ffd56b; font-weight: 700; }
