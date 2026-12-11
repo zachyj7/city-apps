@@ -133,7 +133,7 @@ upgrade and nothing that can break because a dependency changed.</p>
 <tr><td><code>worker/worker.js</code></td><td>The Cloudflare Worker that keeps the video server's key off the page (not part of the site itself).</td></tr>
 <tr><td><code>lobbies.js</code></td><td>A hand-written MQTT client that posts and reads open-lobby notices.</td></tr>
 <tr><td><code>lifetime.js</code>, <code>stats.js</code></td><td>Lifetime wins on every device, and the in-game statistics and coach.</td></tr>
-<tr><td><code>help.js</code></td><td>Sign-ins, and the helper's view of another player's screen.</td></tr>
+<tr><td><code>help.js</code></td><td>Sign-ins, and the helper's tools: muting someone, and sharing their whole screen with everyone.</td></tr>
 <tr><td><code>jukebox.js</code>, <code>lmark.js</code>, <code>blog.js</code></td><td>The jukebox, Josh's L, and this blog.</td></tr>
 </tbody></table>
 </section>
@@ -333,11 +333,17 @@ it before it acts. It keeps casual visitors out; it is honestly not bank-grade s
 <p><i>Changed 9 December 2026:</i> a security check found that those messages used to carry the password
 itself, so whoever was hosting the table could have read it. Now only the key travels, and the password never
 leaves the device it was typed on.</p>
-<p>The <b>helper</b> can look at another player's screen to sort out a problem. That player's browser sends a
-picture of its page as HTML (never the real screen), with their tiles and cards blanked out, split into
-12,000-character pieces to fit through a data channel. With the player's permission the helper can also take
-control, but the player's own browser refuses anything to do with playing: cards, tiles, game buttons,
-whispers, and leaving the table.</p>
+<p>The <b>helper</b> can share their whole screen with everyone, to show documents and anything else they pull
+up. The browser's own screen picker (<code>getDisplayMedia</code>) asks which screen, window or tab, offering the
+whole screen first. The picture goes up to the same Cloudflare video server as the webcams, as one extra track on
+the helper's existing connection: a single sharp layer at up to 1920×1080, 15 frames a second and 2.5 Mbit/s,
+marked as <i>detail</i> so a weak connection drops frames rather than blurring text. The referee checks the
+helper sign-in, then marks them as sharing along with where the picture is on the server; everyone else pulls it
+like a face and shows it filling the window, with a Full screen button for the whole monitor and a Make small
+button that tucks it in a corner. The browser's own "Stop sharing" bar ends it too.</p>
+<p><i>Changed 10 December 2026:</i> sharing used to send a copy of the helper's game page as HTML (never the real
+screen), and the helper could also look at, and with permission take control of, another player's game. Both
+are gone: the remote view and control were removed, and sharing is now the real screen, so documents can be shown.</p>
 </section>
 
 <section id="b-juke">

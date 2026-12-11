@@ -417,14 +417,19 @@ export class Room {
 
     // The helper shares their screen with everyone (or stops). The sign-in is checked here before anyone is
     // shown it, and only one person shares at a time.
+    // p.share is where their screen is on the video server ({ s, v }), or true while it is still going up.
     if (m.t === 'share') {
       if (!m.on) { if (!p.share) return; p.share = false; this.note(`${p.name} stopped sharing their screen`); return this.push(); }
-      if (p.share || this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
+      const scr = cleanSfu(m.scr && { s: m.scr.s, v: m.scr.v });
+      const mark = scr ? { s: scr.s, v: scr.v } : true;
+      // already sharing: only where the screen is can change (it went up again after a reconnect)
+      if (p.share) { if (scr && (p.share === true || p.share.s !== scr.s || p.share.v !== scr.v)) { p.share = mark; this.push(); } return; }
+      if (this.checking || Date.now() - (this.lastCheck || 0) < 1500) return;
       this.checking = true;
       roleOf(m.key).then(role => {
         this.checking = false; this.lastCheck = Date.now();
         if (role !== 'helper' || this.closed || this.s !== s || !p.on) return;
-        for (const q of s.players) q.share = q === p;
+        for (const q of s.players) q.share = q === p ? mark : false;
         this.note(`${p.name} is sharing their screen`);
         this.push();
       });

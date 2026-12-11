@@ -2827,6 +2827,7 @@ const help = initHelp({ A, pid, send, toast, esc, ic, hooks: {
   },
   myHand,
   showPeek,
+  closeSettings: () => showSettings(false),
 } });
 $('#statsBtn').addEventListener('click', () => stats.open());
 $('#blogBtn').addEventListener('click', () => { showSettings(false); if (!showBlog()) toast('Your browser blocked the new tab. Allow pop-ups for this site, then try again.', 6000); });

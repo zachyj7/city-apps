@@ -24,7 +24,8 @@ const LAYERS = [
   { rid: 'f', scaleResolutionDownBy: 1, maxBitrate: 450e3, maxFramerate: FPS },
   { rid: 'h', scaleResolutionDownBy: 2, maxBitrate: 150e3, maxFramerate: 15 },
 ];
-const BIG_UP_TO = 4;   // with at most this many other cameras on, pull the big layer; more, the small one
+const BIG_UP_TO = 4;
+const SCREEN_FPS = 15, SCREEN_BITRATE = 2.5e6;   // a shared screen: one sharp layer, documents readable   // with at most this many other cameras on, pull the big layer; more, the small one
 
 async function api(method, path, body) {
   const r = await fetch(WORKER + path, {
@@ -61,6 +62,15 @@ export class Video {
     this.streams = new Map();   // peer id -> MediaStream on screen
     this.want = new Map();      // peer id -> { cam, sfu }: who is at the table (see sync)
     this.healT = 0; this.frozenT = 0;
+    // Big Z sharing the whole screen (see screenOn), and everyone else watching it.
+    this.screen = null;         // our screen capture
+    this.scrPub = null;         // { conn, sid, v, tr, at }: it, on the server
+    this.scrWant = null;        // { s, v }: the shared screen to watch
+    this.scrPull = null;        // the pull of it { key, conn, ts, stream }
+    this.scrPending = null;
+    this.onScreenPub = () => {};   // where our screen is on the server changed
+    this.onScreenEnd = () => {};   // our screen sharing stopped by itself (the browser's own Stop sharing)
+    this.onScreen = () => {};      // the shared screen's picture (a MediaStream) arrived, or went (null)
     // A phone that goes to another app stops sending its camera, and the server drops a track that gets nothing
     // for 30 seconds. Coming back after a while: send the camera up afresh (everyone pulls the new one).
     this.hiddenAt = 0;
@@ -132,13 +142,15 @@ export class Video {
     const giveUp = Date.now() + 120000;
     const later = () => setTimeout(() => {
       if (!this.oldConns.has(c)) return;
-      if (Date.now() < giveUp && [...this.shown.values()].some(p => p.conn === c)) return later();
+      if (Date.now() < giveUp && this.onScreenNow().some(p => p.conn === c)) return later();
       this.oldConns.delete(c);
       try { c.pc.close(); } catch (e) { /* ignore */ }
     }, 15000);
     later();
     for (const [id, p] of [...this.pulls]) if (p.conn === c) { clearTimeout(p.timer); this.pulls.delete(id); }
     if (this.pub && this.pub.conn === c) { this.pub = null; if (this.cam && this.peer) this.op(() => this.publishNow()); }
+    if (this.scrPub && this.scrPub.conn === c) this.scrPub = null;   // sent up again by sync
+    if (this.scrPull && this.scrPull.conn === c) this.scrPull = null;   // pulled again by sync (the old picture stays meanwhile)
     if (this.peer) this.sync();
   }
 
@@ -208,10 +220,10 @@ export class Video {
     return n <= BIG_UP_TO ? 'f' : 'h';
   }
 
-  async pullNow(info, key) {
+  async pullNow(info, key, plain) {
     const conn = await this.ensureConn(), pc = conn.pc, rid = this.rid();
     const tracks = [];
-    if (info.v) tracks.push({ location: 'remote', sessionId: info.s, trackName: info.v, simulcast: { preferredRid: rid, priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } });
+    if (info.v) tracks.push({ location: 'remote', sessionId: info.s, trackName: info.v, ...(plain ? {} : { simulcast: { preferredRid: rid, priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } }) });
     if (info.a) tracks.push({ location: 'remote', sessionId: info.s, trackName: info.a });
     const d = await api('POST', `/sessions/${conn.sid}/tracks/new`, { tracks });
     if (d.requiresImmediateRenegotiation && d.sessionDescription) {
@@ -283,10 +295,13 @@ export class Video {
     p.timer = setTimeout(() => { if (!p.got && this.pulls.get(id) === p) { this.pulls.delete(id); this.closePull(p); } }, 20000);
   }
 
+  // The pulls whose pictures are on screen: faces, and the shared screen.
+  onScreenNow() { return [...this.shown.values(), ...(this.scrShown ? [this.scrShown] : [])]; }
+
   // Once nothing on screen comes through an old connection any more, close it.
   retireOldConn() {
     for (const c of [...this.oldConns]) {
-      if ([...this.shown.values()].some(p => p.conn === c)) continue;
+      if (this.onScreenNow().some(p => p.conn === c)) continue;
       this.oldConns.delete(c);
       try { c.pc.close(); } catch (e) { /* ignore */ }
     }
@@ -338,6 +353,11 @@ export class Video {
       this.publishing = true;
       this.op(() => this.publishNow()).then(() => { this.publishing = false; });
     }
+    if (this.screen && !this.scrPub && !this.scrPublishing) {
+      this.scrPublishing = true;
+      this.op(() => this.publishScreenNow()).then(() => { this.scrPublishing = false; });
+    }
+    if (this.scrWant && !this.scrPull && !this.scrPending) this.startScreenPull();
     for (const [id, w] of this.want) {
       if (!w.cam || !w.sfu || id === this.peer.id) continue;
       const key = keyOf(w.sfu), p = this.pulls.get(id);
@@ -352,6 +372,99 @@ export class Video {
       const t = p.ts.find(x => x.receiver.track.kind === 'video');
       if (t) this.op(() => api('PUT', `/sessions/${p.conn.sid}/tracks/update`, { tracks: [{ location: 'remote', sessionId: p.info.s, trackName: p.info.v, mid: t.mid, simulcast: { preferredRid: rid, priorityOrdering: 'asciibetical', ridNotAvailable: 'asciibetical' } }] }));
     }
+  }
+
+  /* ---------------- sharing the whole screen ----------------
+     Big Z's screen goes up as one more track on the same connection (one sharp layer: text has to be readable),
+     and everyone else pulls it like a face. Where it is on the server travels with the referee's share mark. */
+
+  // Ask the browser for the screen (it shows its own picker; the whole screen is offered first). Throws if the
+  // person says no or the browser can't.
+  async screenOn() {
+    const md = navigator.mediaDevices;
+    if (!md || !md.getDisplayMedia) throw new Error('This browser cannot share its screen.');
+    const stream = await md.getDisplayMedia({
+      video: { displaySurface: 'monitor', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: SCREEN_FPS, max: 30 } },
+      audio: false, selfBrowserSurface: 'include', surfaceSwitching: 'include', monitorTypeSurfaces: 'include',
+    });
+    const t = stream.getVideoTracks()[0];
+    if (!t) { for (const k of stream.getTracks()) k.stop(); throw new Error('No screen picture.'); }
+    try { t.contentHint = 'detail'; } catch (e) { /* not supported */ }   // sharp text matters more than smooth motion
+    if (this.screen) this.screenOff();
+    this.screen = stream;
+    t.addEventListener('ended', () => { if (this.screen === stream) { this.screenOff(); this.onScreenEnd(); } });
+    await this.op(() => this.publishScreenNow());
+    return this.screenInfo();
+  }
+
+  screenOff() {
+    if (this.screen) for (const t of this.screen.getTracks()) t.stop();
+    this.screen = null;
+    this.op(async () => {
+      const p = this.scrPub;
+      this.scrPub = null;
+      if (p && p.conn === this.conn && !p.conn.dead) await this.closeMids(p.conn, [p.tr], true);
+    });
+  }
+
+  // Where our shared screen is on the server ({ s, v }), or null.
+  screenInfo() { return this.scrPub && this.screen ? { s: this.scrPub.sid, v: this.scrPub.v } : null; }
+
+  async publishScreenNow() {
+    if (!this.screen || !this.peer || this.scrPub) return;
+    const t = this.screen.getVideoTracks()[0];
+    if (!t || t.readyState !== 'live') return;
+    const conn = await this.ensureConn(), pc = conn.pc;
+    const tr = pc.addTransceiver(t, { direction: 'sendonly', sendEncodings: [{ maxBitrate: SCREEN_BITRATE, maxFramerate: SCREEN_FPS }] });
+    preferVP8(tr);
+    await pc.setLocalDescription(await pc.createOffer());
+    const name = rnd() + '-s';
+    const d = await api('POST', `/sessions/${conn.sid}/tracks/new`, { sessionDescription: { type: 'offer', sdp: pc.localDescription.sdp }, tracks: [{ location: 'local', mid: tr.mid, trackName: name }] });
+    await pc.setRemoteDescription(d.sessionDescription);
+    const bad = (d.tracks || []).find(x => x.errorCode);
+    if (bad) throw new Error('screen: ' + (bad.errorDescription || bad.errorCode));
+    if (this.screen && this.screen.getVideoTracks()[0] === t) {
+      this.scrPub = { conn, sid: conn.sid, v: name, tr, at: Date.now() };
+      // on a weak connection: fewer pictures a second rather than blurry text
+      try { const p = tr.sender.getParameters(); p.degradationPreference = 'maintain-resolution'; await tr.sender.setParameters(p); } catch (e) { /* not supported */ }
+      this.onScreenPub();
+    } else await this.closeMids(conn, [tr], true);   // stopped while it was going up
+  }
+
+  // Watch the screen someone is sharing (info: { s, v }), or stop watching (null).
+  watchScreen(info) {
+    const key = info ? info.s + '/' + info.v : '';
+    const had = this.scrWant ? this.scrWant.s + '/' + this.scrWant.v : '';
+    if (key === had) return;
+    this.scrWant = info ? { s: info.s, v: info.v } : null;
+    const old = [this.scrPull, this.scrShown];
+    this.scrPull = null; this.scrShown = null; this.scrPending = null;
+    for (const p of new Set(old)) if (p) this.closePull(p);
+    this.onScreen(null);
+    if (this.scrWant && this.peer) this.startScreenPull();
+  }
+
+  startScreenPull() {
+    const want = this.scrWant, key = want.s + '/' + want.v;
+    this.scrPending = key;
+    this.op(async () => {
+      if (this.scrWant !== want || !this.peer) { if (this.scrPending === key) this.scrPending = null; return; }
+      let p;
+      try { p = await this.pullNow({ s: want.s, v: want.v, a: '' }, key, true); }
+      finally { if (this.scrPending === key) this.scrPending = null; }
+      if (this.scrWant !== want) return this.closePull(p);
+      this.scrPull = p;
+      const show = () => {
+        if (this.scrPull !== p || p.closed) return;
+        const old = this.scrShown;
+        this.scrShown = p;
+        if (old && old !== p) this.closePull(old);
+        this.retireOldConn();
+        this.onScreen(p.stream);
+      };
+      const vt = p.stream.getVideoTracks()[0];
+      if (!vt || !vt.muted) show(); else vt.addEventListener('unmute', show, { once: true });
+    });
   }
 
   // Someone can't get our camera from the server (key: the one they tried). If it is still the one we send, send
@@ -553,6 +666,10 @@ export class Video {
   // Leave the table: stop pulling, turn the camera off, close the connection to the server.
   stopAll() {
     for (const id of [...new Set([...this.pulls.keys(), ...this.shown.keys()])]) this.forget(id);
+    if (this.screen) for (const t of this.screen.getTracks()) t.stop();
+    this.screen = null; this.scrPub = null;
+    this.scrWant = null; this.scrPull = null; this.scrShown = null; this.scrPending = null;
+    this.onScreen(null);
     clearInterval(this.healT); clearInterval(this.frozenT);
     this.want = new Map();
     this.peer = null;

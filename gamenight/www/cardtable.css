@@ -226,20 +226,6 @@ main.cardgame #center:has(.mtrain) { place-items: safe center; }
 .tghost { position: fixed; left: 0; top: 0; z-index: 95; pointer-events: none; padding: 0; border: 0; background: none; transition: none !important; will-change: transform; filter: drop-shadow(0 8px 14px rgba(0,0,0,.5)); }
 body.traydragging, body.traydragging * { cursor: grabbing !important; user-select: none; }
 
-/* the helper view: dominoes in a hand are hidden like cards */
-.dm.hid .dh { background: repeating-linear-gradient(45deg, #d9cfb7 0 4px, #cbbf9f 4px 8px); }
-
-/* the helper in control */
-.vhead .vctl.on { background: linear-gradient(180deg, #ff7a6e, var(--bad)); color: #fff; box-shadow: none; }
-#viewer.controlling .vwrap { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(255,207,51,.4); }
-#helpBanner.ctl { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold), var(--shadow-3); }
-#helpBanner .btn + .btn { margin-left: 6px; }
-.helpping {
-  position: fixed; z-index: 95; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; pointer-events: none;
-  border: 4px solid var(--gold); box-shadow: 0 0 18px rgba(255,207,51,.8); animation: helpping .7s ease-out forwards;
-}
-@keyframes helpping { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
-
 @media (prefers-reduced-motion: reduce) {
   .islot .idown.pick .pc, .dm-end.on, .ct-pile .pc.landed, .ht-card .pc, .dm.landed { animation: none; }
 }

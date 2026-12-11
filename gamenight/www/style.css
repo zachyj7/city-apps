@@ -935,32 +935,26 @@ body.moving #controls { display: none; }
 .helpshare .btn { min-height: 40px; font-size: .9em; padding: 0 1em; }
 .helpshare .btn.on { --b-top: #ffd0cc; --b-bot: #ffb4ae; --b-ink: #7a1008; }
 
-/* the helper's screen, shared with everyone: big over the table, or small in the bottom right corner */
-#shareView { position: fixed; inset: 12px; z-index: 80; display: flex; flex-direction: column; border-radius: 16px; overflow: hidden;
-  background: rgba(3, 14, 10, .96); box-shadow: 0 0 0 3px var(--gold), var(--shadow-3); }
+/* the helper's screen, shared with everyone: filling the whole window (a thin bar on top), or small in the
+   bottom right corner; Full screen fills the whole monitor */
+#shareView { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; overflow: hidden; background: #000; }
 #shareView[hidden] { display: none; }
-.shhead { display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; }
-.shtitle { flex: 1 1 0; min-width: 0; font-family: var(--display); font-weight: 700; font-size: 1.15em; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.shhead .btn { min-height: 40px; padding: 0 1em; font-size: .9em; flex: none; }
+.shhead { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 14px; background: rgba(3, 14, 10, .96); border-bottom: 2px solid var(--gold); }
+.shtitle { flex: 1 1 0; min-width: 0; font-family: var(--display); font-weight: 700; font-size: 1.05em; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shhead .btn { min-height: 36px; padding: 0 .9em; font-size: .85em; flex: none; }
+.shhead .btn[hidden] { display: none; }
 .shstage { position: relative; flex: 1 1 0; min-height: 0; background: #000; display: grid; place-items: center; overflow: hidden; }
 .shnote { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
-.shnote[hidden], .shwrap[hidden] { display: none; }
-.shwrap { position: relative; overflow: hidden; }
-.shwrap iframe { display: block; border: 0; transform-origin: 0 0; pointer-events: none; }
-/* their mouse: a big white arrow with a dark edge and a gold glow, easy to follow; it pulses when they click */
-.shptr { position: absolute; left: 0; top: 0; z-index: 2; width: 46px; height: 46px; margin: -3px 0 0 -6px; pointer-events: none;
-  fill: #fff; stroke: #111; stroke-width: 2; stroke-linejoin: round; overflow: visible;
-  filter: drop-shadow(0 0 5px rgba(255,207,51,.95)) drop-shadow(0 3px 4px rgba(0,0,0,.6));
-  transform-origin: 6px 3px; transition: left .07s linear, top .07s linear; }
-.shptr[hidden] { display: none; }
-.shptr.down { animation: ptrdown .45s ease-out; }
-@keyframes ptrdown { 0% { transform: scale(1); } 30% { transform: scale(.78); fill: var(--gold); } 100% { transform: scale(1); } }
-#shareView.small { inset: auto 12px 12px auto; width: min(340px, 45vw); height: auto; }
+.shnote[hidden], .shvid[hidden] { display: none; }
+.shvid { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+#shareView:fullscreen .shhead { position: absolute; top: 0; right: 0; left: auto; z-index: 2; border: 0; border-radius: 0 0 0 12px; opacity: .25; transition: opacity .2s; }
+#shareView:fullscreen .shhead:hover { opacity: 1; }
+#shareView:fullscreen .shtitle { display: none; }
+#shareView.small { inset: auto 12px 12px auto; width: min(340px, 45vw); height: auto; border-radius: 12px; box-shadow: 0 0 0 3px var(--gold), var(--shadow-3); }
 #shareView.small .shhead { padding: 4px 4px 4px 10px; }
 #shareView.small .shtitle { font-size: .85em; }
 #shareView.small .shhead .btn { min-height: 32px; font-size: .8em; }
-#shareView.small .shstage { flex: none; aspect-ratio: var(--ar, 16 / 10); cursor: zoom-in; }
-#shareView.small .shptr { width: 30px; height: 30px; }
+#shareView.small .shstage { flex: none; aspect-ratio: 16 / 9; cursor: zoom-in; }
 #shareMine {
   position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 85; max-width: calc(100vw - 16px);
   display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 999px;
@@ -974,33 +968,7 @@ body.moving #controls { display: none; }
 #helpBox .helpwidth input[type=range] { width: 100%; height: 30px; accent-color: var(--gold); }
 #statsBtn:disabled { opacity: .5; cursor: not-allowed; }
 
-#helpBanner {
-  position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 85; max-width: calc(100vw - 16px);
-  display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 14px; border-radius: 999px;
-  background: #fff7d6; color: #2a2000; border: 2px solid var(--gold); box-shadow: var(--shadow-2); font-size: .9em; line-height: 1.25;
-}
-#helpBanner span { display: block; }
-#helpBanner .ic { width: 1.2em; height: 1.2em; vertical-align: -.22em; margin-right: .45em; }
-#helpBanner .btn { min-height: 34px; padding: 0 1em; font-size: .9em; flex: none; }
-
-#viewer { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: rgba(3, 14, 10, .94); backdrop-filter: blur(6px); }
-.vhead { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.vtitle { font-family: var(--display); font-weight: 700; font-size: 1.15em; color: var(--gold); white-space: nowrap; }
-.vinfo { flex: 1 1 0; min-width: 0; color: var(--muted); font-size: .82em; line-height: 1.3; }
-.vhead .btn { min-height: 40px; padding: 0 .9em; font-size: .9em; flex: none; }
-.vstage { flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 12px; overflow: hidden; }
-.vnote { color: var(--muted); text-align: center; max-width: 30em; text-wrap: balance; }
-.vwrap { position: relative; overflow: hidden; border-radius: 10px; box-shadow: 0 0 0 2px var(--gold), var(--shadow-3); background: #000; }
-.vwrap iframe { display: block; border: 0; transform-origin: 0 0; pointer-events: none; }
-/* what the helper sees in place of a tile in the hand, or a camera picture */
-.tile.hid { background: repeating-linear-gradient(135deg, #e9dfc4 0 6px, #ded2b2 6px 12px); cursor: default; }
-.vidph { position: absolute; inset: 0; display: grid; place-items: center; background: #1c2a25; color: var(--soft); font-size: .75em; text-align: center; }
-/* on a phone the notice sits under the top bar, so Camera and Settings stay reachable */
 @media (max-width: 640px) {
-  #helpBanner { top: 56px; border-radius: 16px; width: calc(100vw - 16px); justify-content: space-between; font-size: .85em; }
-  .vhead { flex-wrap: wrap; gap: 4px 10px; }
-  .vinfo { order: 3; flex-basis: 100%; }
-  .vhead .btn { margin-left: auto; }
   #helpForm { grid-template-columns: 1fr 1fr; }
   #helpForm .btn { grid-column: 1 / -1; }
 }
@@ -1247,7 +1215,6 @@ html.dark {
 }
 :where(html.dark) .tile { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), 0 2px 0 var(--tile-side), 0 3px 0 var(--tile-side-dark), 0 5px 7px rgba(0,0,0,.5); }
 :where(html.dark) .tile.sel { background: linear-gradient(#24364f, #1a2a40); box-shadow: 0 3px 0 #0c1626, 0 12px 16px rgba(0,0,0,.55); }
-:where(html.dark) .tile.hid { background: repeating-linear-gradient(135deg, #34363a 0 6px, #2a2c2f 6px 12px); }
 html.dark .pk-back { background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.06) 0 18%, transparent 19%), repeating-linear-gradient(135deg, #36383c 0 6px, #2b2d30 6px 12px);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), 0 2px 0 var(--tile-side), 0 3px 0 var(--tile-side-dark), 0 5px 7px rgba(0,0,0,.5); }
 html.dark .minirack .backs i, html.dark #drewPop .dp-tile, html.dark #alert .al-tiles i {
@@ -1287,11 +1254,11 @@ html.dark #rackSizeBox input { accent-color: #f2f2f2; }
 .micmsg { margin: 6px 0 0; color: var(--soft); font-size: .85em; }
 .micmeter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2fa35a, var(--gold)); transition: width .06s linear; }
 
-/* Big Z's list: view a screen, mute or unmute */
+/* Big Z's list: mute or unmute */
 .helprows { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .helprow { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .helprow .btn { min-height: 38px; font-size: .9em; padding: 0 .9em; }
-.helprow .btn[data-view] { justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.helprow .helpname { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .helprow .hmic { min-width: 7.5em; justify-content: center; }
 
 /* Nina: her own tiles face down on her screen */
