@@ -11,8 +11,8 @@ import { iceServers } from './ice.js';
 
 const copy = m => JSON.parse(JSON.stringify(m));
 
-// Fill this in once the Worker is deployed (wrangler deploy prints the address), e.g. 'wss://bigmoney-rooms.<account>.workers.dev'.
-const ROOMS_URL = '';
+// The deployed rooms Worker (bigmoney/worker, `wrangler deploy`).
+const ROOMS_URL = 'wss://bigmoney-rooms.gamenight-video-worker.workers.dev';
 // ?worker=<url> tries another Worker; on localhost `npm run dev` in worker/ serves one on port 8788; ?p2p forces peer-to-peer.
 function roomsUrl() {
   const q = new URLSearchParams(location.search);
