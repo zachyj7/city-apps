@@ -277,6 +277,15 @@ function setState(S) {
   A.lastAlert = ak;
   const dk = S.drew ? S.drew.k : 0;
   if (A.lastDrew != null && S.drew && dk !== A.lastDrew) showDrew(S.drew);
+  // Turn timer: a play that counted when time ran out gets a notice of its own (a draw says so in its pop-up)
+  const tk = S.timeUp ? S.timeUp.k : 0;
+  if (A.lastTimeUp != null && S.timeUp && tk !== A.lastTimeUp && !(S.drew && S.drew.late && dk === tk)) {
+    const q = S.players.find(p => p.pid === S.timeUp.pid);
+    toast(S.timeUp.pid === pid ? "Time's up! Your play counted." : `Time's up! ${q ? q.name : 'Their'}'s play counted.`, 3000);
+  }
+  A.lastTimeUp = tk;
+  // The turn timer counts down on my own clock: how far ahead the referee's clock is
+  A.tOff = Number.isFinite(S.at) ? S.at - Date.now() : 0;
   A.lastDrew = dk;
   // The card games' notices: a free buy-back, a skip, someone taking a +4 stack, someone's last card.
   const nk = S.ann ? S.ann.k : 0;
@@ -1307,9 +1316,11 @@ function renderMe() {
     // one button at a time: Done once a tile has gone from the rack to the table, Draw (or Pass) until then
     if (A.W && A.W.rack.length < A.W.startRack.length) html += `<button class="btn go" data-act="done">${ic('check')}Done</button>`;
     else html += `<button class="btn draw" data-act="draw" title="Tiles left to draw: ${S.pool.length}">${S.pool.length ? `${ic('draw')}Draw<b class="cnt">${S.pool.length} left</b>` : `${ic('skip')}Pass`}</button>`;
+    html += turnTimerHtml();
   } else {
     const cur = S.players.find(p => p.pid === S.turn);
     if (cur) html += `<span class="turnchip" style="${rackStyle(cur.rc)}">${cur.cpu ? ic('bot') : ''}${esc(cur.name)}</span>`;
+    html += turnTimerHtml();
     if (cur && !cur.on) html += `<button class="btn" data-act="skip">${ic('skip')}Skip</button>`;
     html += `<span class="poolchip" title="Tiles left to draw: ${S.pool.length}">${ic('draw')}<b>${S.pool.length}</b></span>`;
   }
@@ -1317,6 +1328,57 @@ function renderMe() {
   $('#sorts').hidden = !m.seat;
   renderRack();
 }
+
+/* ---------------- the turn timer: a sand hourglass and a countdown, beside Done / Draw ---------------- */
+
+// Time left on this turn, in ms, and how much of the turn that is (1 = full, 0 = out); null with no timer.
+function turnLeft() {
+  const S = A.S;
+  if (!S || S.game !== 'tiles' || S.phase !== 'play' || !S.tEnd || !S.tDur || S.tNo !== S.turnNo) return null;
+  const ms = Math.max(0, S.tEnd - (Date.now() + (A.tOff || 0)));
+  return { ms, f: Math.min(1, ms / S.tDur) };
+}
+const fmtLeft = ms => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+// The glass: two bulbs, sand in the top one sinking as the sand in the bottom one rises, and a thin falling stream.
+function turnTimerHtml() {
+  const t = turnLeft();
+  if (!t) return '';
+  const top = 14 * t.f, bot = 13.8 * (1 - t.f), low = t.ms > 0 && t.ms <= 10000;
+  return `<span class="ttimer${low ? ' low' : ''}${t.ms <= 0 ? ' out' : ''}" role="timer" aria-label="Time left this turn">
+    <svg class="sandglass" viewBox="0 0 24 36" aria-hidden="true">
+      <defs><clipPath id="hgTop"><path d="M6.6 4.2C6.6 11.5 11 14.6 11.6 18h.8c.6-3.4 5-6.5 5-13.8z"/></clipPath>
+        <clipPath id="hgBot"><path d="M11.6 18c-.6 3.4-5 6.5-5 13.8h10.8c0-7.3-4.4-10.4-5-13.8z"/></clipPath></defs>
+      <rect class="hgsand hgT" clip-path="url(#hgTop)" x="0" width="24" y="${(18 - top).toFixed(2)}" height="${top.toFixed(2)}"/>
+      <rect class="hgsand hgB" clip-path="url(#hgBot)" x="0" width="24" y="${(31.8 - bot).toFixed(2)}" height="${bot.toFixed(2)}"/>
+      <line class="hgstream" x1="12" y1="17.5" x2="12" y2="31.8"/>
+      <path class="hgglass" d="M6 3.4C6 11.8 10.9 14.8 10.9 18S6 24.2 6 32.6h12c0-8.4-4.9-11.4-4.9-14.6S18 11.8 18 3.4z"/>
+      <rect class="hgcap" x="3.5" y="1.2" width="17" height="2.6" rx="1.3"/><rect class="hgcap" x="3.5" y="32.2" width="17" height="2.6" rx="1.3"/>
+    </svg><b class="tsecs">${fmtLeft(t.ms)}</b></span>`;
+}
+
+// Every few frames: move the sand and the numbers (without redrawing the buttons), and tick for the last seconds.
+function tickTurnTimer() {
+  const els = document.querySelectorAll('.ttimer');
+  if (!els.length) return;
+  const t = turnLeft();
+  if (!t) return;
+  const secs = Math.ceil(t.ms / 1000);
+  for (const el of els) {
+    const top = 14 * t.f, bot = 13.8 * (1 - t.f);
+    el.querySelector('.hgT').setAttribute('y', (18 - top).toFixed(2));
+    el.querySelector('.hgT').setAttribute('height', top.toFixed(2));
+    el.querySelector('.hgB').setAttribute('y', (31.8 - bot).toFixed(2));
+    el.querySelector('.hgB').setAttribute('height', bot.toFixed(2));
+    el.querySelector('.tsecs').textContent = fmtLeft(t.ms);
+    el.classList.toggle('low', t.ms > 0 && secs <= 10);
+    el.classList.toggle('out', t.ms <= 0);
+  }
+  // my own turn: a soft tick each of the last five seconds
+  const key = A.S.turnNo + ':' + secs;
+  if (myTurn() && t.ms > 0 && secs <= 5 && A.tickKey !== key) { A.tickKey = key; beep(secs === 1 ? 880 : 660, 0.06); }
+}
+setInterval(tickTurnTimer, 200);
 
 /* ---------------- the rack: 3 rows of slots, gaps allowed ---------------- */
 
@@ -2709,7 +2771,7 @@ function showDrew(a) {
   el.setAttribute('style', rackStyle(a.rc));
   const dom = !!(A.S && A.S.game === 'dominoes'), what = tiles() ? 'tile' : dom ? 'domino' : 'card', n = a.n || 1;
   el.innerHTML = `<div class="dp-card"><span class="dp-tile ${tiles() ? '' : 'card'}">${a.pass ? ic('skip') : '<b>?</b>'}</span>
-    <span class="dp-text">${a.pass ? `${who} passed <small>Nothing left to draw</small>` : n > 1 ? `${who} drew ${n} ${dom ? 'dominoes' : what + 's'}` : `${who} drew a ${what}`}</span></div>`;
+    <span class="dp-text">${a.late ? `<small class="dp-late">⌛ Time's up!</small>` : ''}${a.pass ? `${who} passed <small>Nothing left to draw</small>` : n > 1 ? `${who} drew ${n} ${dom ? 'dominoes' : what + 's'}` : `${who} drew a ${what}`}</span></div>`;
   el.hidden = false;
   el.classList.remove('play'); el.offsetWidth; el.classList.add('play');
   clearTimeout(drewT); drewT = setTimeout(() => { el.hidden = true; el.classList.remove('play'); }, 2200);

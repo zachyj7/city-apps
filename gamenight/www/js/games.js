@@ -7,6 +7,9 @@ export const GAMES = {
     min: 2, max: 8, icon: 'tiles',
     settings: [
       { key: 'sets', label: 'Tile sets', def: 'auto', options: [['auto', 'Auto'], ['1', 'One set'], ['2', 'Two sets']] },
+      // Seconds each turn may last (0 = no timer). When it runs out, a good play counts; otherwise the tiles go
+      // back and the player draws one.
+      { key: 'timer', label: 'Turn timer', def: 0, options: [[0, 'Off'], [30, '30 sec'], [60, '1 min'], [90, '1½ min'], [120, '2 min'], [180, '3 min'], [300, '5 min']] },
     ],
   },
   bj: {

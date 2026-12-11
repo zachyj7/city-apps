@@ -290,6 +290,14 @@ And tiles moved together now keep the spaces between them both ways: two separat
 rack used to close up into one row of six and land on the table as a single set; now they land as two.
 The width is no longer fixed in the code: it lives in the game state, and Big Z has a slider in Settings (13 to 40
 tiles) to change it for everyone, even mid-game. The referee checks the sign-in before it changes anything.</p>
+<p><i>Added 10 December 2026:</i> a <b>Turn timer</b> setting for Number Tiles (Off, 30 seconds, 1, 1½, 2, 3 or
+5 minutes). The referee starts the clock at the start of each turn and puts the deadline in the game state;
+because every device's clock is a little different, each screen counts down from the moment the referee sent
+that state, not from its own idea of the time. Beside Done and Draw sits a little SVG hourglass whose sand sinks
+in the top bulb and piles up in the bottom, with the minutes and seconds next to it; for the last ten seconds it
+turns red and pulses, and the player whose turn it is hears a soft tick each of the last five. When time runs
+out, a correct play already on the table still counts; anything else goes back on the rack and the player draws
+a tile, with "Time's up!" on the pop-up.</p>
 </section>
 
 <section id="b-look">

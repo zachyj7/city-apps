@@ -41,7 +41,7 @@ export class Room {
     this.ping = setInterval(() => this.each(c => c.send({ t: 'ping' })), 3000);
   }
 
-  close() { clearInterval(this.ping); clearTimeout(this.jT); clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; clearTimeout(this.crT); this.crT = null; this.closed = true; }
+  close() { clearInterval(this.ping); clearTimeout(this.jT); clearTimeout(this.tT); this.tT = null; clearTimeout(this.cpuT); this.cpuT = null; clearTimeout(this.gT); this.gT = null; clearTimeout(this.pickT); this.pickT = null; clearTimeout(this.crT); this.crT = null; this.closed = true; }
   each(f) { for (const c of this.conns) f(c); }
   player(pid) { return this.s.players.find(p => p.pid === pid); }
   seated() { return this.s.players.filter(p => p.seat); }
@@ -58,6 +58,8 @@ export class Room {
     const online = new Set([...this.conns].map(c => c.pid));
     for (const p of this.s.players) p.on = !!p.cpu || online.has(p.pid);
     for (const p of here) if (!this.player(p.pid)) this.s.players.push({ ...p, seat: false, rack: [], opened: false });
+    // the turn clock was on the other referee's clock: the turn in progress gets a fresh one
+    this.s.tNo = null; clearTimeout(this.tT); this.tT = null;
     fixState(this.s);
     this.crownSweep();
   }
@@ -96,6 +98,7 @@ export class Room {
   push() {
     this.fixHost();
     setBoardW(this.s.bw);   // (the table's width, for the computer players' moves too)
+    this.turnClock();
     this.s.v++;
     this.s.at = Date.now();
     const m = { t: 'state', s: this.s };
@@ -167,6 +170,39 @@ export class Room {
       if (this.closed || !n || n.id !== id || n.paused) return;
       this.jukeNext(); this.push();
     }, Math.max(0, now.dur - jukeElapsed(now) + 5000));
+  }
+
+  // ---- the Number Tiles turn timer ----
+  // With the host's Turn timer on, each turn gets s.tDur ms and ends at s.tEnd (on this referee's clock; screens
+  // count down from s.at, the time the state was sent). s.tNo is the turn the clock was started for.
+  turnClock() {
+    const s = this.s, secs = s.game === 'tiles' ? +((s.cfg && s.cfg.tiles && s.cfg.tiles.timer) || 0) : 0;
+    if (this.closed || !(secs > 0) || s.phase !== 'play' || !s.turn || s.pick) {
+      clearTimeout(this.tT); this.tT = null; s.tEnd = null; s.tNo = null; s.tDur = null;
+      return;
+    }
+    if (s.tNo !== s.turnNo || !s.tEnd) {
+      clearTimeout(this.tT); this.tT = null;
+      s.tNo = s.turnNo; s.tDur = secs * 1000; s.tEnd = Date.now() + s.tDur;
+    }
+    if (this.tT) return;
+    const turnNo = s.turnNo;
+    // a little grace past the end, for a Done pressed at the last second that is still on its way
+    this.tT = setTimeout(() => { this.tT = null; this.timeUp(turnNo); }, Math.max(0, s.tEnd - Date.now()) + 600);
+  }
+
+  timeUp(turnNo) {
+    const s = this.s, p = this.player(s.turn);
+    if (this.closed || s.phase !== 'play' || s.game !== 'tiles' || s.turnNo !== turnNo || !p) return;
+    s.timeUp = { pid: p.pid, k: s.v + 1 };
+    // A finished, correct play on the table still counts; anything else goes back to the rack and they draw.
+    const w = s.work;
+    if (w && w.rack.length < p.rack.length && !checkTurn(s.table, p.rack, w.table, w.rack, p.opened)) {
+      this.note(`Time's up! ${p.name}'s play counts`);
+      return this.commit(p, w);
+    }
+    this.note(`Time's up for ${p.name}`);
+    this.draw(p);
   }
 
   // ---- computer players ----
@@ -660,7 +696,7 @@ export class Room {
     const st = p.st || (p.st = { turns: 0, played: 0, drew: 0, best: 0 });
     st.turns++;
     // everyone gets a little pop-up saying so
-    s.drew = { pid: p.pid, name: p.name, rc: p.rc, pass: !s.pool.length, k: s.v + 1 };
+    s.drew = { pid: p.pid, name: p.name, rc: p.rc, pass: !s.pool.length, k: s.v + 1, late: !!(s.timeUp && s.timeUp.k === s.v + 1) };
     if (s.pool.length) { p.rack.push(s.pool.pop()); s.passes = 0; st.drew++; this.note(`${p.name} drew a tile`); }
     else {
       s.passes++;
