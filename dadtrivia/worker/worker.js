@@ -1,3 +1,4 @@
+import { DAD_HEADERS } from '../www/js/board.js';
 // Dad Trivia rooms on Cloudflare. Each room code gets one Durable Object that keeps the board and the scores
 // and decides who buzzed first. The TV (Screen), the Host's phone and each Player's phone hold a WebSocket to it.
 //
@@ -49,7 +50,8 @@ const fresh = () => ({ board: null, players: [], phase: 'board', cur: null, last
 function cleanBoard(b) {
   if (!b || !Array.isArray(b.cats) || !Array.isArray(b.cells)) return null;
   if (!b.cats.length || b.cats.length > 60 || b.cells.length > 200 || !b.cells.length) return null;
-  const cats = b.cats.map(c => str(c, 80));
+  let cats = b.cats.map(c => str(c, 80));
+  if (cats.every(c => !c)) cats = dadHeaders(cats.length);
   const cells = [];
   for (const c of b.cells) {
     if (!c || !Number.isInteger(c.c) || !Number.isInteger(c.r) || c.c < 0 || c.c >= cats.length || c.r < 0 || c.r > 200) return null;
@@ -60,9 +62,17 @@ function cleanBoard(b) {
   return { cats, cells, cols: cats.length, rows: Math.max(...cells.map(c => c.r)) + 1, dd: Math.floor(Math.random() * cells.length) };
 }
 
+function dadHeaders(n) {
+  const h = DAD_HEADERS.slice();
+  for (let i = h.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [h[i], h[j]] = [h[j], h[i]]; }
+  return Array.from({ length: n }, (_, i) => h[i % h.length] + (i >= h.length ? ' ' + (Math.floor(i / h.length) + 1) : ''));
+}
+
 // A room saved by an older build: same rising values and no answers as a new board.
 function upgrade(s) {
   if (s.board) for (const c of s.board.cells) { c.v = (c.r + 1) * 100; c.a = ''; }
+  // old boards made without categories have blank headers: give every column a random dad header
+  if (s.board && s.board.cats.every(c => !c)) s.board.cats = dadHeaders(s.board.cats.length);
   if (s.last) s.last.a = '';
   if (s.cur) s.cur.a = '';
   return s;
@@ -71,7 +81,10 @@ function upgrade(s) {
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.s = fresh(); this.pending = []; this.timer = null;
-    ctx.blockConcurrencyWhile(async () => { this.s = upgrade((await ctx.storage.get('s')) || fresh()); });
+    ctx.blockConcurrencyWhile(async () => { const saved = await ctx.storage.get('s');
+      this.s = upgrade(saved || fresh());
+      if (saved) await ctx.storage.put('s', this.s);   // keep the upgraded board, so its headers stay put
+    });
   }
 
   async fetch(req) {
