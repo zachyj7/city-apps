@@ -1,7 +1,7 @@
 // Turning a plain text file of questions into a board.
 //
-//   Question                 <- one question per line; the host knows the answers
-//   Question | Answer        <- or add the answer after a |, and the TV shows it once the question is over
+//   Question                 <- one question per line; no answers, the host knows them
+//   (a line written "Question | Answer" still works: the TV then shows that answer once the question is over)
 //
 // Every question goes on the board, shuffled, in a grid sized to the number of questions (any number up to MAX_CELLS)
 // so it keeps the TV's wide shape. Each column gets a random funny header about dads (it doesn't have to match the

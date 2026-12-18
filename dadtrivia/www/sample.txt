@@ -1,42 +1,41 @@
-// Dummy questions for testing Dad Trivia (38, about the same as the real set). Answers are made up.
-// Format: one question per line. Optional: "| Answer" after a question shows it on the TV afterwards.
-// Lines starting with // are ignored. The questions are shuffled onto the board; column headers are random dad things
-// and values rise down each column.
-What was the name of Dad's first dog? | Buster
-What color was Dad's first car? | Red
+// Dummy questions for testing Dad Trivia (38, about the same as the real set).
+// Format: one question per line, no answers (the host knows them). Lines starting with // are ignored.
+// The questions are shuffled onto the board; column headers are random dad things and values rise down each column.
+What was the name of Dad's first dog?
+What color was Dad's first car?
 What's Dad's go-to order at a diner?
-Which sports team does Dad yell at the TV for the most? | The Cubs
+Which sports team does Dad yell at the TV for the most?
 What's Dad's middle name?
-What city was Dad born in? | Omaha
-What was Dad's first job? | Paper route
+What city was Dad born in?
+What was Dad's first job?
 How many brothers and sisters does Dad have?
-What's Dad's favorite dessert? | Apple pie
+What's Dad's favorite dessert?
 What song does Dad always sing in the car?
-What did Dad want to be when he grew up? | An astronaut
+What did Dad want to be when he grew up?
 What's Dad's famous saying when someone leaves a door open?
-Which board game does Dad always win? | Scrabble
-What's Dad's favorite movie? | Jaws
+Which board game does Dad always win?
+What's Dad's favorite movie?
 What's the worst haircut Dad ever had?
-What year did Dad graduate from high school? | 1984
+What year did Dad graduate from high school?
 Where did Dad and Mom go on their first date?
-What's Dad's favorite thing to grill? | Ribs
+What's Dad's favorite thing to grill?
 Which tool does Dad never let anyone borrow?
-What's Dad's favorite holiday? | Thanksgiving
+What's Dad's favorite holiday?
 What does Dad always say before a long drive?
-What was Dad's nickname as a kid? | Scooter
+What was Dad's nickname as a kid?
 Which band did Dad see in his first concert?
-What's Dad's least favorite vegetable? | Brussels sprouts
-How does Dad take his coffee? | Black
+What's Dad's least favorite vegetable?
+How does Dad take his coffee?
 What's the longest road trip Dad ever drove?
-What instrument did Dad try to learn? | The trumpet
+What instrument did Dad try to learn?
 Which TV show can Dad quote word for word?
-What's Dad's favorite breakfast cereal? | Raisin Bran
+What's Dad's favorite breakfast cereal?
 What's the first thing Dad does every morning?
-What's Dad's dream vacation spot? | Alaska
+What's Dad's dream vacation spot?
 Which chore does Dad secretly love?
-What did Dad drive when the kids were little? | A minivan
+What did Dad drive when the kids were little?
 What's Dad's favorite dad joke?
-What sport did Dad play in school? | Baseball
+What sport did Dad play in school?
 What's Dad's favorite snack while watching TV?
 Which famous person does Dad say he looks like?
-What's the best advice Dad ever gave? | Measure twice, cut once
+What's the best advice Dad ever gave?

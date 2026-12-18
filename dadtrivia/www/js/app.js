@@ -229,8 +229,8 @@ function sendBoard(text, done) {
 function loadQuestions(how) {
   if (how === 'file') { $('fileIn').value = ''; $('fileIn').click(); }
   if (how === 'sample') fetch('sample.txt', { cache: 'no-store' }).then(r => r.text()).then(t => sendBoard(t)).catch(() => alertSheet("Couldn't load the sample questions."));
-  if (how === 'paste') sheet(`<h3>Paste your questions</h3><p>One question per line. Optional: <b>| Answer</b> after a question.</p>
-    <textarea id="pasteIn" placeholder="What color was Dad's first car?&#10;What was Dad's first truck? | A Ford Ranger&#10;..."></textarea>
+  if (how === 'paste') sheet(`<h3>Paste your questions</h3><p>One question per line. No answers needed.</p>
+    <textarea id="pasteIn" placeholder="What color was Dad's first car?&#10;What was Dad's first truck?&#10;..."></textarea>
     <button class="big go" id="pasteGo">Use these questions</button><button class="big" id="pasteNo">Cancel</button>`, el => {
     el.querySelector('#pasteGo').onclick = () => sendBoard(el.querySelector('#pasteIn').value);
     el.querySelector('#pasteNo').onclick = closeSheet;
