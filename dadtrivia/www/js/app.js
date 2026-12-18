@@ -539,9 +539,20 @@ function playerInit(name) {
   const btn = $('buzzer');
   // buzz on the first touch, not on release: that's the fastest the browser will tell us
   // the buzz goes out first, then the phone beeps on every press (counted or not), like a real buzzer
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); buzz(); audio(); play('beep'); }, { passive: false });
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { buzz(); } finally { audio(); play('beep'); pressFx(btn); }
+  }, { passive: false });
   btn.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+  // Phones only switch sound on when a finger lifts (not when it lands), and they switch it off again after a reload or
+  // sleep. So every lift anywhere on the page switches it back on, keeping the next press's buzz loud and instant.
+  for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, () => audio(), { passive: true });
   btn.addEventListener('contextmenu', e => e.preventDefault());
+}
+// every press visibly pushes the button in and vibrates, counted or not, like a real buzzer
+function pressFx(btn) {
+  btn.classList.remove('hit'); void btn.offsetWidth; btn.classList.add('hit');
+  if (navigator.vibrate) navigator.vibrate(30);
 }
 function canBuzz(s) {
   return s && s.phase === 'q' && s.cur && !s.cur.buzzes.includes(cid) && net.now() >= s.cur.openAt - 20;
@@ -551,7 +562,6 @@ function buzz() {
   const at = net.now();
   if (!net.send({ t: 'buzz', at })) { setBuzzer('ready', 'Hold on…', 'Reconnecting — buzz again in a second'); net.wake(); return; }
   pressed = S.cur.cell;
-  if (navigator.vibrate) navigator.vibrate(40);
   setBuzzer('pressed', 'Buzzed!', '');
 }
 // The player's screen is just their score and this button; its color and word say what's going on.

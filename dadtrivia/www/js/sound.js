@@ -9,7 +9,7 @@ export function audio() {
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});   // also wakes it after an iPhone sleeps ('interrupted')
   return ctx;
 }
 export const soundOn = () => !!ctx && ctx.state === 'running';

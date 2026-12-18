@@ -324,3 +324,7 @@ html, body { background: var(--bg); }
 #scrScores .score { flex-direction: column; align-items: stretch; gap: .2vmin; padding: 1vmin 1.4vmin; }
 #scrScores .who { font-size: clamp(14px, 2.6vmin, 40px); }
 #scrScores .pts { font-size: clamp(18px, 4.2vmin, 64px); text-align: right; line-height: 1; }
+
+/* every press pushes the buzzer in, whatever state it's in */
+.buzzer.hit { animation: hit .18s ease-out; }
+@keyframes hit { 0% { transform: scale(.93); filter: brightness(1.5); } 100% { transform: scale(1); filter: none; } }
