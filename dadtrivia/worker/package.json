@@ -1,0 +1,9 @@
+{
+  "name": "dadtrivia-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8170",
+    "deploy": "wrangler deploy"
+  }
+}

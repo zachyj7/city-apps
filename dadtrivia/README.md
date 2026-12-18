@@ -1,9 +1,33 @@
 # Dad Trivia
 
-A quiz-board game about Dad: categories across the top, point values down each column, pick a square to reveal the clue, then the answer.
-Original name and look (not the TV show's branding). Played on one screen, e.g. a TV in the living room.
+A quiz-board game about Dad, played in one room. Each device picks a role when it opens the page:
 
-- `www/` is the game, served at https://games.thezachjensen.com/dadtrivia/ once published.
-- Local test: `python -m http.server 8170 --directory dadtrivia/www` from the DadTrivia folder (launch config `dadtrivia`).
+- **TV Screen** – the board (dollar values, optional categories), the question zooming up full screen, who buzzed and in what
+  order, everyone's scores, and all the sounds. Shows the game code and a QR code to join.
+- **Host** (made for an iPad, works on a phone) – taps the question a player picks, then taps the player who got it right
+  (adds the value) or **Nobody got it**. No answers on the host: she knows them. **↶ Undo** takes back the last change;
+  tapping a name under the board fixes a score or removes a player.
+- **Player** (phone, up to 6) – their score and one big buzzer. Buzzing counts the moment the finger touches the screen;
+  phones keep their clocks in step with the room and the room waits 120 ms for an earlier press still on its way.
+  Buzzers stay open after the first buzz, so the TV lists everyone in order.
+- **Daily Double** – one random tile. No buzzing: the host taps who picked it, sets the bet ($5 up to their score, or up to
+  the board's top value if that's more), and taps Right (+bet) or Wrong (−bet).
 
-Status: project set up; the game itself is not built yet.
+Devices remember their role, room and name, so a refresh, a sleeping phone or a Wi-Fi blip drops them straight back in
+their seat with scores kept (a heartbeat replaces a connection that died quietly).
+
+## Questions file
+
+Plain text, one question per line. Optional `| Answer` after a question (the TV shows it when the question is over) and
+optional `# Category` lines. Lines starting with `//` are ignored. Values ($100–$500) are dealt at random. The board is sized
+to however many questions there are (up to 200); a category with many questions wraps into extra columns. See `www/sample.txt`.
+
+## Running it
+
+- `worker/` is a Cloudflare Worker (`dadtrivia`): one Durable Object per room code, and it also serves `www/`.
+  Test build: https://dadtrivia.gamenight-video-worker.workers.dev/ (deploy: `wrangler deploy` in `worker/`).
+- The City Apps site copies `www/` to https://games.thezachjensen.com/dadtrivia/ once `main` is published; that page
+  talks to the Worker above.
+- Local: launch config `dadtrivia` (wrangler dev on port 8170). `?p=2` gives a tab its own identity, so one computer can
+  be the TV, the host and several players.
+- `PRELOAD_DUMMY` in `www/js/app.js` loads the 38 dummy questions into every new game; set it to `false` for game night.

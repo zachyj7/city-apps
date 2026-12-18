@@ -2,11 +2,119 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#14181f">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Dad Trivia</title>
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<h1>Dad Trivia</h1>
-<p>Coming soon.</p>
+
+<!-- Pick a role -->
+<section id="home" class="page">
+  <h1 class="logo">Dad <span>Trivia</span></h1>
+  <p class="sub">What is this device?</p>
+  <div class="roles">
+    <button class="role" data-role="screen"><b>📺</b><span>TV Screen</span><small>Shows the board</small></button>
+    <button class="role" data-role="host"><b>🎤</b><span>Host</span><small>Reads the answers</small></button>
+    <button class="role" data-role="player"><b>🔔</b><span>Player</span><small>Gets a buzzer</small></button>
+  </div>
+</section>
+
+<!-- Code (and name) for Host and Player -->
+<section id="join" class="page">
+  <button class="back" data-go="home">‹ Back</button>
+  <h2 id="joinTitle">Join the game</h2>
+  <label>Game code from the TV
+    <input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD">
+  </label>
+  <label id="nameRow">Your name
+    <input id="nameIn" maxlength="20" autocomplete="nickname" placeholder="Name">
+  </label>
+  <button id="joinGo" class="big go">Join</button>
+  <p id="joinErr" class="err"></p>
+</section>
+
+<!-- TV -->
+<section id="screen" class="page">
+  <header class="bar">
+    <div class="logo small">Dad <span>Trivia</span></div>
+    <div class="joinInfo"><div id="scrQr" class="qr"></div><div>Join at <b id="scrUrl"></b><br>Code <b id="scrCode" class="code"></b></div></div>
+    <div class="tools">
+      <button id="scrSound" class="tool hide">🔊 Turn on sound</button>
+      <button id="scrFull" class="tool">⛶ Full screen</button>
+      <button id="scrMenu" class="tool">☰</button>
+    </div>
+  </header>
+  <div id="scrSetup" class="setup">
+    <h2>Load the questions</h2>
+    <p>One question per line. Add <code>| Answer</code> after a question to show the answer on the TV afterwards (optional). Start a category with <code># Name</code> (optional).</p>
+    <div class="setupBtns">
+      <button class="big go" data-load="file">📄 Open a questions file</button>
+      <button class="big" data-load="sample">Use the dummy questions</button>
+      <button class="big" data-load="paste">Paste questions</button>
+    </div>
+    <p class="hint">The host can load questions from their phone too.</p>
+  </div>
+  <div id="scrBoard" class="board"></div>
+  <footer id="scrScores" class="scores"></footer>
+  <div id="zoom" class="zoom hide"><div class="zin">
+    <div id="zCat" class="zcat"></div>
+    <div id="zQ" class="zq"></div>
+    <div id="zA" class="za"></div>
+    <div id="zBuzz" class="zbuzz"></div>
+  </div></div>
+</section>
+
+<!-- Host phone -->
+<section id="host" class="page">
+  <header class="hbar"><span class="hcode">Code <b id="hostCode"></b></span><button id="hostMenu" class="tool">☰ More</button></header>
+  <div id="hostSetup" class="setup">
+    <h2>Load the questions</h2>
+    <div class="setupBtns">
+      <button class="big go" data-load="file">📄 Open a questions file</button>
+      <button class="big" data-load="sample">Use the dummy questions</button>
+      <button class="big" data-load="paste">Paste questions</button>
+    </div>
+  </div>
+  <div id="hostBoardView">
+    <p id="hostTip" class="tip">Tap the question the player picks.</p>
+    <button id="hostUndo" class="big undo hide">↶ Undo</button>
+    <div id="hostBoard" class="board hboard"></div>
+    <div id="hostScores" class="hscores"></div>
+  </div>
+  <div id="hostQ" class="hq">
+    <div id="hqCat" class="hqcat"></div>
+    <div id="hqQ" class="hqq"></div>
+    <p id="hqAsk" class="tip">Who got it right?</p>
+    <div id="hqPlayers" class="hqplayers"></div>
+    <div id="hqWager" class="wager hide">
+      <div id="wAmt" class="wamt"></div>
+      <div class="adj"><button class="big" data-w="-100">− 100</button><button class="big" data-w="100">+ 100</button></div>
+      <div class="adj"><button class="big" data-w="min">$5</button><button class="big" data-w="max" id="wMax"></button></div>
+      <button id="wGo" class="big go">Show the question</button>
+    </div>
+    <div id="hqJudge" class="judge hide">
+      <button id="hqRight" class="right">✓<span>Right</span></button>
+      <button id="hqWrong" class="wrong">✗<span>Wrong</span></button>
+    </div>
+    <button id="hqNobody" class="big nobody">Nobody got it</button>
+    <button id="hqBack" class="mid ghostbtn">Oops, put this question back</button>
+  </div>
+</section>
+
+<!-- Player phone -->
+<section id="player" class="page">
+  <div id="pScore" class="pscore">$0</div>
+  <button id="buzzer" class="buzzer"><span id="buzzTxt">Wait</span></button>
+</section>
+
+<!-- Menus and dialogs -->
+<div id="sheet" class="sheet hide"><div class="sheetIn" id="sheetIn"></div></div>
+<div id="conn" class="conn hide">Reconnecting…</div>
+<input id="fileIn" type="file" accept=".txt,text/plain" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+<script type="module" src="js/app.js"></script>
 </body>
 </html>

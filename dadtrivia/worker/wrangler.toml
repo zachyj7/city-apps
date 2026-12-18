@@ -1,0 +1,24 @@
+name = "dadtrivia"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# The game's pages are served from the Worker too, so one address works for the TV and every phone.
+# Anything that isn't a file in ../www (like /room/ABCD) goes to worker.js.
+[assets]
+directory = "../www"
+
+# One Durable Object per room code: it keeps the board and scores and decides who buzzed first.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+# Per-address limit on opening sockets, so a script can't run up the bill (namespace_id: any number unique to the account).
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "2721"
+simple = { limit = 60, period = 60 }
