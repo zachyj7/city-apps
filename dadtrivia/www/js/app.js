@@ -8,8 +8,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const money = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString();
 const params = new URLSearchParams(location.search);
 const DEPLOYED = 'https://dadtrivia.gamenight-video-worker.workers.dev';
-// Test build: a new game on the TV starts with the 38 dummy questions in sample.txt. Set to false for game night.
-const PRELOAD_DUMMY = true;
+// Test build: a new game on the TV starts with the 38 dummy questions in sample.txt.
+// Set TEST_BUILD to false for game night (or open the page with ?test to get it back).
+const TEST_BUILD = true || params.has('test');
+const PRELOAD_DUMMY = TEST_BUILD;
 
 // Where the room server is: the same address when the Worker serves the page (or wrangler dev), else the deployed Worker.
 function serverBase() {
@@ -119,6 +121,7 @@ let role = null;
 
 function start(r, room, name) {
   role = r;
+  $('backBtn').classList.remove('hide');
   store.set('last', { role: r, room, at: Date.now() });
   history.replaceState(null, '', location.pathname + '?room=' + room + (params.get('p') ? '&p=' + params.get('p') : ''));
   keepAwake();
@@ -169,7 +172,43 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
 function alertSheet(msg, then) {
   sheet(`<h3>${esc(msg)}</h3><button class="big go" id="okBtn">OK</button>`, el => el.querySelector('#okBtn').onclick = () => { closeSheet(); then && then(); });
 }
-function leave() { store.set('last', null); net.ws && (net.ws.onclose = null, net.ws.close()); location.replace(location.pathname); }
+// Back button (every role): hold it for a second, then pick what this device should be. Same game, same code.
+(() => {
+  const b = $('backBtn'); let t = null, hintT = null;
+  const stop = () => { clearTimeout(t); t = null; b.classList.remove('holding'); };
+  b.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation(); stop(); void b.offsetWidth;
+    b.classList.add('holding');
+    t = setTimeout(() => { stop(); switchRole(); }, 900);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => {
+    if (t) { stop(); $('backHint').classList.remove('hide'); clearTimeout(hintT); hintT = setTimeout(() => $('backHint').classList.add('hide'), 1500); }
+  }));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('dblclick', e => e.stopPropagation());
+})();
+function switchRole() {
+  const opt = (r, icon, label) => `<button class="big${r === role ? ' cur' : ''}" data-to="${r}">${icon} ${label}${r === role ? ' (now)' : ''}</button>`;
+  sheet(`<div class="switchsheet" style="display:flex;flex-direction:column;gap:12px"><h3>Switch this device to…</h3><p>Same game, code ${esc(net.room || '')}.</p>
+    ${opt('screen', '📺', 'TV Screen')}${opt('host', '🎤', 'Host')}${opt('player', '🔔', 'Player')}
+    <button class="big" id="swOut">Leave this game</button><button class="big go" id="swNo">Cancel</button></div>`, el => {
+    el.querySelectorAll('[data-to]').forEach(x => x.onclick = () => switchTo(x.dataset.to));
+    el.querySelector('#swOut').onclick = leave;
+    el.querySelector('#swNo').onclick = closeSheet;
+  });
+}
+function switchTo(r) {
+  closeSheet();
+  if (r === role) return;
+  const room = net.room || (store.get('last') || {}).room || store.get('lastRoom'), keep = params.get('p') ? '&p=' + params.get('p') : '';
+  if (!room) return leave();
+  net.room = null; if (net.ws) { net.ws.onclose = null; net.ws.close(); }
+  if (r === 'screen') store.set('screenRoom', room);
+  if (r === 'player' && !store.get('name')) { store.set('last', null); store.set('lastRoom', room); location.replace(location.pathname + '?room=' + room + keep + '&join=player'); return; }
+  store.set('last', { role: r, room, at: Date.now() });
+  location.replace(location.pathname + '?room=' + room + keep);
+}
+function leave() { store.set('last', null); net.room = null; net.ws && (net.ws.onclose = null, net.ws.close()); location.replace(location.pathname + (params.get('p') ? '?p=' + params.get('p') : '')); }
 
 // ---------- loading questions (Screen or Host) ----------
 function sendBoard(text, done) {
@@ -552,6 +591,7 @@ if (last && Date.now() - last.at < 24 * 3600e3 && (!room || room === last.room))
   if (last.role === 'player' && store.get('name')) start('player', last.room, store.get('name'));
   else if (last.role !== 'player') start(last.role, last.room);
   else show('home');
-} else show('home');
+} else if (params.get('join') === 'player') document.querySelector('[data-role=player]').click();
+else show('home');
 
 window.DT = { net, get S() { return S; }, cid };

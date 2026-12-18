@@ -13,6 +13,9 @@ A quiz-board game about Dad, played in one room. Each device picks a role when i
 - **Daily Double** – one random tile. No buzzing: the host taps who picked it, sets the bet ($5 up to their score, or up to
   the board's top value if that's more), and taps Right (+bet) or Wrong (−bet).
 
+A small **‹** in the top-left corner of every role switches the device between TV, Host and Player in the same game:
+hold it for about a second (a quick tap only shows "Hold to switch role"), then pick.
+
 Devices remember their role, room and name, so a refresh, a sleeping phone or a Wi-Fi blip drops them straight back in
 their seat with scores kept (a heartbeat replaces a connection that died quietly).
 
@@ -30,4 +33,4 @@ to however many questions there are (up to 200); a category with many questions 
   talks to the Worker above.
 - Local: launch config `dadtrivia` (wrangler dev on port 8170). `?p=2` gives a tab its own identity, so one computer can
   be the TV, the host and several players.
-- `PRELOAD_DUMMY` in `www/js/app.js` loads the 38 dummy questions into every new game; set it to `false` for game night.
+- `TEST_BUILD` in `www/js/app.js` loads the 38 dummy questions into every new game; set it to `false` for game night.

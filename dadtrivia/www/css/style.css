@@ -295,3 +295,13 @@ html, body { background: var(--bg); }
 .joinsheet { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
 .joinsheet .qr svg { width: min(60vw, 360px); }
 .joinsheet .code { font-size: 64px; }
+
+/* back button: small, in the corner, and it only works when held for a second */
+.backbtn { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 6px; z-index: 35; width: 34px; height: 34px; border-radius: 50%; background: rgba(0,0,0,.45); color: rgba(255,255,255,.75); border: 1px solid rgba(255,255,255,.35); font-size: 24px; line-height: 1; padding: 0 0 3px; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.backbtn::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 3px solid var(--gold); clip-path: inset(0 100% 0 0); }
+.backbtn.holding::after { animation: hold .9s linear forwards; }
+@keyframes hold { to { clip-path: inset(0 0 0 0); } }
+.backhint { position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 48px; z-index: 35; background: #000; color: #fff; border-radius: 8px; padding: 4px 10px; font-size: 14px; }
+#host .hbar { padding-left: 46px; }
+#player .pscore { padding: 0 44px; }
+.switchsheet .big.cur { outline: 3px solid var(--gold); }
