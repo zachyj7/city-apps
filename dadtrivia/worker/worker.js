@@ -21,7 +21,8 @@ const BUZZ_WINDOW = 120;                        // ms to wait for an earlier-pre
 const OPEN_DELAY = 900;                         // ms after a question is picked before buzzers go live (the TV's zoom)
 const SHOW_ANSWER = 6000;                       // ms the TV shows the answer before going back to the board
 const KEEP_ROOM = 3 * 24 * 3600 * 1000;         // a room nobody touches is cleared after this long
-const COLORS = ['#ff6b6b', '#4dabf7', '#ffd43b', '#69db7c', '#da77f2', '#ff922b', '#38d9a9', '#f783ac', '#a9e34b', '#74c0fc', '#e599f7', '#ffa94d'];
+// player colors that stand out on the royal blue (no blues)
+const COLORS = ['#ff6b6b', '#f1f3f5', '#ffd43b', '#69db7c', '#da77f2', '#ff922b', '#38d9a9', '#f783ac', '#a9e34b', '#ffa8a8', '#e599f7', '#ffa94d'];
 
 export default {
   async fetch(req, env) {

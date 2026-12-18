@@ -218,6 +218,9 @@ function drawBoard(el, board, { onTap, live } = {}) {
   }
   const off = hasCats ? 2 : 1, tag = onTap ? 'button' : 'div';
   for (const c of board.cells) html += `<${tag} class="tile${c.done ? ' done' : ''}${live === c.id ? ' live' : ''}" data-id="${c.id}" style="grid-column:${c.c + 1};grid-row:${c.r + off}">${c.done ? '' : money(c.v)}</${tag}>`;
+  // blank blue squares where a short row has no question, so the grid stays whole
+  const taken = new Set(board.cells.map(c => c.c + ',' + c.r));
+  for (let r = 0; r < board.rows; r++) for (let c = 0; c < board.cols; c++) if (!taken.has(c + ',' + r)) html += `<div class="tile done blank" style="grid-column:${c + 1};grid-row:${r + off}"></div>`;
   el.innerHTML = html;
   if (onTap) el.querySelectorAll('.tile:not(.done)').forEach(t => t.onclick = () => onTap(+t.dataset.id));
   fitBoard(el);
@@ -287,7 +290,8 @@ function screenState(s) {
   // scores
   const list = s.players.length ? [...s.players].sort((a, b) => b.score - a.score) : [];
   const order = s.phase === 'q' && s.cur ? s.cur.buzzes : [];
-  $('scrScores').innerHTML = list.length ? list.map(p => { const k = order.indexOf(p.id); return `<div class="score${p.on ? '' : ' off'}${p.score < 0 ? ' neg' : ''}${k === 0 ? ' buzz' : ''}" style="border-color:${k >= 0 ? p.color : 'transparent'}"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span> <span class="pts">${money(p.score)}</span></div>`; }).join('')
+  $('scrScores').style.gridTemplateColumns = `repeat(${Math.max(1, list.length)}, minmax(0, 1fr))`;
+  $('scrScores').innerHTML = list.length ? list.map(p => { const k = order.indexOf(p.id); return `<div class="score${p.on ? '' : ' off'}${p.score < 0 ? ' neg' : ''}${k === 0 ? ' buzz' : ''}"${k >= 0 ? ` style="border-color:${p.color}"` : ''}><span class="who"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span></span><span class="pts">${money(p.score)}</span></div>`; }).join('')
     : '<div class="score empty">Players: scan the code or go to the address above on your phone</div>';
   if (was && s.players.length > was.players.length) play('join');
 
@@ -371,7 +375,7 @@ function hostState(s) {
     tip.classList.add('ans');
   } else { tip.textContent = s.players.length ? 'Tap the question the player picks.' : 'Waiting for players to join on their phones…'; tip.classList.remove('ans'); }
   $('hostScores').innerHTML = [...s.players].sort((a, b) => b.score - a.score).map(p =>
-    `<button class="hscore${p.on ? '' : ' off'}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span><span class="pts">${money(p.score)}</span></button>`).join('');
+    `<button class="hscore${p.on ? '' : ' off'}${p.score < 0 ? ' neg' : ''}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span><span class="pts">${money(p.score)}</span></button>`).join('');
   $('hostScores').querySelectorAll('[data-pid]').forEach(b => b.onclick = () => fixPlayer(b.dataset.pid));
   $('hostUndo').classList.toggle('hide', !s.undo);
   if (s.undo) $('hostUndo').textContent = `↶ Undo: ${s.undo}`;

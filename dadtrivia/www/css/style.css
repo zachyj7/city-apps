@@ -1,6 +1,7 @@
 :root {
-  --bg: #14181f; --panel: #1e2530; --ink: #f6f1e7; --dim: #9aa3b2;
-  --tile: #1d6b57; --tile2: #17574a; --tiledone: #222a33; --cream: #fff1c9; --accent: #ff8c42;
+  /* royal blue, gold and white, with black lines between tiles */
+  --bg: #040899; --panel: #060CE9; --line: #000; --ink: #fff; --dim: #b9c0ff;
+  --tile: #060CE9; --tile2: #060CE9; --tiledone: #060CE9; --cream: #fff; --gold: #FFCC00; --accent: #FFCC00;
   --right: #2fb36b; --wrong: #e5484d;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -216,3 +217,69 @@ input { font: inherit; }
   .hqplayers.one { grid-template-columns: 1fr; }
 }
 @media (min-width: 900px) and (orientation: landscape) { .hqplayers.two { grid-template-columns: repeat(2, 1fr); } }
+
+/* ---------- royal blue theme ---------- */
+html, body { background: var(--bg); }
+.logo span { color: var(--gold); }
+.role, .big, .mid, .tool, #join input, .sheetIn textarea, .setup code { background: var(--panel); border-color: var(--line); }
+.role { border-width: 4px; }
+.big.go { background: var(--gold); color: #000; border-color: var(--gold); }
+.sheetIn { background: var(--bg); border-top: 4px solid var(--gold); }
+.sheet { background: rgba(0,0,0,.7); }
+
+/* the board: blue squares on black lines, gold dollar values, white uppercase categories */
+.board { background: var(--line); gap: .5vmin; padding: .5vmin; }
+#scrBoard { margin: 0 1.4vmin; }
+.cat, .tile { border-radius: 0; }
+.cat { background: var(--tile2); color: #fff; text-shadow: .15em .15em 0 #000; border-bottom: .5vmin solid var(--line); }
+.cat:empty { background: var(--tile2); }
+.tile { background: var(--tile); color: var(--gold); text-shadow: .08em .08em 0 #000; box-shadow: none; font-family: Georgia, "Times New Roman", serif; }
+.tile.done { background: var(--tiledone); }
+.tile.live { outline: .6vmin solid var(--gold); outline-offset: -.6vmin; }
+.hboard { gap: 4px; padding: 4px; }
+.hboard .tile, .hboard .cat { border-radius: 0; }
+
+/* the question screen: all blue, white uppercase question, gold extras */
+.zoom, .zoom.dd { background: var(--panel); border-radius: 0 !important; }
+.zq { font-family: Georgia, "Times New Roman", serif; text-transform: uppercase; color: #fff; text-shadow: .06em .06em 0 #000; letter-spacing: .02em; }
+.zcat { color: var(--gold); opacity: 1; }
+.za { color: var(--gold); background: rgba(0,0,0,.35); text-transform: uppercase; text-shadow: .05em .05em 0 #000; }
+.zbuzz .note { color: #fff; }
+.zdd { color: var(--gold); text-transform: uppercase; text-shadow: .06em .06em 0 #000; }
+
+/* scores on the TV and the host */
+.score, .hscore { background: var(--panel); border: .4vmin solid var(--line); }
+.score .pts, .hscore .pts { color: var(--gold); }
+.score.neg .pts, .hscore.neg .pts { color: #ff6b6b; }
+.joinInfo, .hcode { color: var(--dim); }
+.code, .hcode b { color: var(--gold) !important; }
+
+/* host */
+.tip { color: #fff; }
+.tip.ans { color: var(--gold); }
+.hqcat { color: var(--gold); }
+.hqq { color: #fff; text-transform: uppercase; font-family: Georgia, "Times New Roman", serif; }
+.ddtag { color: var(--gold); }
+.undo { background: #000; color: var(--gold); border: 3px solid var(--gold); }
+.nobody { background: #000; color: #fff; border: 3px solid #fff; }
+.ghostbtn { background: none; border-color: transparent; color: var(--dim); }
+.wamt { color: var(--gold); text-shadow: .05em .05em 0 #000; }
+.hqp { border: 4px solid var(--line); }
+
+/* player phone: gold score, buzzer in the same blue and gold */
+.pscore { color: var(--gold); text-shadow: .05em .05em 0 #000; }
+.buzzer { background: #02056b; color: var(--dim); border: 6px solid var(--line); box-shadow: inset 0 -14px 0 rgba(0,0,0,.35); text-transform: uppercase; }
+.buzzer.ready { background: var(--panel); color: #fff; }
+.buzzer.open { background: var(--gold); color: #000; }
+.buzzer.pressed { background: #fff; color: var(--panel); }
+.buzzer.first { background: var(--right); color: #fff; }
+.buzzer.out { background: #02056b; color: #7f86d9; }
+.conn { background: #000; color: var(--gold); border: 2px solid var(--gold); }
+
+/* TV scores: one card per player in a single row (up to six), name over a big gold score */
+#scrScores { display: grid; gap: 1.2vmin; padding: 1.2vmin 1.4vmin 1.6vmin; max-width: 1600px; width: 100%; margin: 0 auto; }
+#scrScores .score { max-width: none; flex-direction: column; gap: .3vmin; border-radius: 1.2vmin; padding: .8vmin 1vmin; transform-origin: bottom; }
+#scrScores .score.empty { grid-column: 1 / -1; }
+#scrScores .who { display: flex; align-items: center; gap: .8vmin; max-width: 100%; min-width: 0; font-size: clamp(14px, 2.6vmin, 40px); }
+#scrScores .pts { font-size: clamp(18px, 4vmin, 64px); white-space: nowrap; line-height: 1.05; }
+#scrScores .score.buzz { transform: scale(1.06); }
