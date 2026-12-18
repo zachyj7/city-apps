@@ -1,7 +1,7 @@
 // Turning a plain text file of questions into a board.
 //
 //   Question                 <- one question per line; no answers, the host knows them
-//   (a line written "Question | Answer" still works: the TV then shows that answer once the question is over)
+//   (a line written "Question | Answer" still loads; the part after the | is dropped and never shown)
 //
 // Every question goes on the board, shuffled, in a grid sized to the number of questions (any number up to MAX_CELLS)
 // so it keeps the TV's wide shape. Each column gets a random funny header about dads (it doesn't have to match the
@@ -50,7 +50,7 @@ export function makeBoard(text) {
   const full = (rows - 1) * cols, pad = Math.floor((cols - (n - full)) / 2);   // a short last row sits in the middle
   const cells = list.map((q, i) => {
     const r = Math.floor(i / cols);
-    return { c: i % cols + (i >= full ? pad : 0), r, q: q.q, a: q.a, v: (r + 1) * STEP };
+    return { c: i % cols + (i >= full ? pad : 0), r, q: q.q, a: '', v: (r + 1) * STEP };
   });
   const heads = shuffle(DAD_HEADERS.slice());
   const cats = Array.from({ length: cols }, (_, i) => heads[i % heads.length] + (i >= heads.length ? ' ' + (Math.floor(i / heads.length) + 1) : ''));

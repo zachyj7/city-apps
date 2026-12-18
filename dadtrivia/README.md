@@ -22,7 +22,7 @@ their seat with scores kept (a heartbeat replaces a connection that died quietly
 ## Questions file
 
 Plain text, one question per line, no answers (the host knows them). Lines starting with `//` (and old `# Category`
-lines) are ignored; a line written `Question | Answer` still works and the TV then shows that answer afterwards. The questions are shuffled onto a board sized to however
+lines) are ignored; a line written `Question | Answer` still loads, but the answer is dropped and never shown. The questions are shuffled onto a board sized to however
 many there are (up to 200). Each column gets a random funny header about dads (`DAD_HEADERS` in `www/js/board.js`; it
 doesn't have to match the questions), and values rise down each column: $100, $200, $300… See `www/sample.txt`.
 

@@ -53,17 +53,25 @@ function cleanBoard(b) {
   const cells = [];
   for (const c of b.cells) {
     if (!c || !Number.isInteger(c.c) || !Number.isInteger(c.r) || c.c < 0 || c.c >= cats.length || c.r < 0 || c.r > 200) return null;
-    const v = Number(c.v);
-    if (!Number.isInteger(v) || v < 0 || v > 1e6) return null;
-    cells.push({ id: cells.length, c: c.c, r: c.r, v, q: str(c.q, 600), a: str(c.a, 300), done: false });
+    // values always rise down each column ($100 on the top row, +$100 a row), and answers are never kept:
+    // the host knows them, and the TV never shows one
+    cells.push({ id: cells.length, c: c.c, r: c.r, v: (c.r + 1) * 100, q: str(c.q, 600), a: '', done: false });
   }
   return { cats, cells, cols: cats.length, rows: Math.max(...cells.map(c => c.r)) + 1, dd: Math.floor(Math.random() * cells.length) };
+}
+
+// A room saved by an older build: same rising values and no answers as a new board.
+function upgrade(s) {
+  if (s.board) for (const c of s.board.cells) { c.v = (c.r + 1) * 100; c.a = ''; }
+  if (s.last) s.last.a = '';
+  if (s.cur) s.cur.a = '';
+  return s;
 }
 
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.s = fresh(); this.pending = []; this.timer = null;
-    ctx.blockConcurrencyWhile(async () => { this.s = (await ctx.storage.get('s')) || fresh(); });
+    ctx.blockConcurrencyWhile(async () => { this.s = upgrade((await ctx.storage.get('s')) || fresh()); });
   }
 
   async fetch(req) {

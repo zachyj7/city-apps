@@ -372,7 +372,7 @@ function screenState(s) {
   }
   $('zCat').textContent = [(s.board && s.board.cats[ci]) || '', isDD ? 'Daily Double' : money(s.phase === 'q' ? s.cur.v : s.last.v)].filter(Boolean).join('  ·  ');
   $('zQ').textContent = s.phase === 'q' ? s.cur.q || '' : s.last.q || '';
-  $('zA').textContent = s.phase === 'ans' ? s.last.a || '' : '';
+  $('zA').textContent = '';   // the TV never shows an answer
   if (dd) {
     const p = pById(dd.pid);
     zb.innerHTML = p ? `<span class="pill big" style="background:${p.color}">${esc(p.name)} bets ${money(dd.wager)}</span>` : '';
