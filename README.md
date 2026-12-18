@@ -10,5 +10,6 @@ The home page, with a page per game, is `home/` and is served at the site root: 
 | Hourfall | `hourfall/` | https://games.thezachjensen.com/hourfall/ |
 | Big Money | `bigmoney/` | https://games.thezachjensen.com/bigmoney/ |
 | Game Night | `gamenight/` | https://games.thezachjensen.com/gamenight/ |
+| Dad Trivia | `dadtrivia/` | https://games.thezachjensen.com/dadtrivia/ |
 
 `.github/workflows/pages.yml` copies each game's `www/` into the site whenever `main` changes.
