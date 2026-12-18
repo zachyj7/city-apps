@@ -229,8 +229,8 @@ function sendBoard(text, done) {
 function loadQuestions(how) {
   if (how === 'file') { $('fileIn').value = ''; $('fileIn').click(); }
   if (how === 'sample') fetch('sample.txt', { cache: 'no-store' }).then(r => r.text()).then(t => sendBoard(t)).catch(() => alertSheet("Couldn't load the sample questions."));
-  if (how === 'paste') sheet(`<h3>Paste your questions</h3><p>One question per line. Optional: <b>| Answer</b> after a question, and <b># Category</b> lines.</p>
-    <textarea id="pasteIn" placeholder="# Dad's Cars&#10;What color was Dad's first car?&#10;What was Dad's first truck? | A Ford Ranger&#10;..."></textarea>
+  if (how === 'paste') sheet(`<h3>Paste your questions</h3><p>One question per line. Optional: <b>| Answer</b> after a question.</p>
+    <textarea id="pasteIn" placeholder="What color was Dad's first car?&#10;What was Dad's first truck? | A Ford Ranger&#10;..."></textarea>
     <button class="big go" id="pasteGo">Use these questions</button><button class="big" id="pasteNo">Cancel</button>`, el => {
     el.querySelector('#pasteGo').onclick = () => sendBoard(el.querySelector('#pasteIn').value);
     el.querySelector('#pasteNo').onclick = closeSheet;
@@ -272,8 +272,13 @@ function fitBoard(el) {
   const w = t.offsetWidth, ht = t.offsetHeight;
   el.style.setProperty('--tilefs', Math.max(10, Math.min(w * 0.27, ht * 0.5)) + 'px');
   if (h) {
-    const cw = Math.min(...[...el.querySelectorAll('.cat')].map(c => c.offsetWidth / Math.max(1, c.textContent.split(/\s+/).reduce((m, x) => Math.max(m, x.length), 1))));
-    el.style.setProperty('--catfs', Math.max(9, Math.min(cw * 1.25, h.offsetHeight * 0.3, w * 0.2)) + 'px');
+    // each header on its own: as big as its longest word and its number of words allow
+    const hh = h.offsetHeight;
+    el.querySelectorAll('.cat').forEach(c => {
+      const words = c.textContent.trim().split(/\s+/), long = Math.max(1, ...words.map(x => x.length));
+      const lines = Math.min(words.length, 3);
+      c.style.fontSize = Math.max(9, Math.min((c.offsetWidth - 8) / long * 1.45, hh / (lines * 1.25 + 0.4), w * 0.24)) + 'px';
+    });
   }
 }
 const fitObs = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => fitBoard(e.target))) : null;

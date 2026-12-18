@@ -1,59 +1,58 @@
 // Turning a plain text file of questions into a board.
 //
-//   # Category name          <- optional: a line starting with # (or ending with :) starts a category
 //   Question                 <- one question per line; the host knows the answers
 //   Question | Answer        <- or add the answer after a |, and the TV shows it once the question is over
 //
-// Without any category lines every question still goes on the board. The grid is sized to the number of questions
-// (any number up to MAX_CELLS) so it keeps the TV's wide shape: a category with many questions wraps into extra
-// columns under one header. Dollar values are dealt at random from VALUES (they don't have to rise with difficulty).
+// Every question goes on the board, shuffled, in a grid sized to the number of questions (any number up to MAX_CELLS)
+// so it keeps the TV's wide shape. Each column gets a random funny header about dads (it doesn't have to match the
+// questions), and the dollar values rise down every column: $100 on the top row, $200 on the next, and so on.
+// Lines starting with # (old category lines) and // are ignored.
 
-export const VALUES = [100, 200, 300, 400, 500];
+export const STEP = 100;
 export const MAX_CELLS = 200;
 const SHAPE = 1.1;   // columns per row that fills a 16:9 TV with tiles about 1.6 times as wide as tall
 
+// Column headers: random things about dads. Short, so they fit on a tile.
+export const DAD_HEADERS = [
+  'Dad Jokes', 'Thermostat Police', 'Socks & Sandals', 'Ask Your Mother', 'Asleep in the Recliner',
+  'Hi Hungry, I\'m Dad', 'Who Left the Lights On?', 'The Shortcut', 'Cargo Shorts', 'Back in My Day',
+  'Garage Treasures', 'Remote Control Hog', 'Grill Talk', 'Lawn Stripes', 'Duct Tape Fixes',
+  'Weather Channel Fan', 'Hardware Store Trips', 'Are We There Yet?', 'Oldies Station', 'Dad Bod',
+  'Sunday Naps', 'Pull My Finger', 'Leftovers Again', 'World-Class Snoring', 'Tucked-In Shirts',
+  'Coffee, Black', 'Car Talk', 'Fanny Packs', 'Bad Puns', 'Was That a Tip?', 'Fix It Myself',
+  'Dad Dancing', 'Stock in the Electric Co.', 'Mower Rides',
+  'Measure Twice', 'Sit Up Straight', 'Not Lost, Exploring', 'Dad Sneakers', 'Gone Fishin\'',
+];
+
 export function parseQuestions(text) {
-  const cats = [], qs = [], skipped = [];
-  let cat = -1;
+  const qs = [], skipped = [];
   String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith('//')) return;
     const bar = line.indexOf('|');
-    if (bar < 0 && (/^#/.test(line) || /:$/.test(line))) {
-      const name = line.replace(/^#+\s*/, '').replace(/:\s*$/, '').trim();
-      if (name) { cats.push(name); cat = cats.length - 1; }
-      return;
-    }
+    if (bar < 0 && /^#/.test(line)) return;   // old-style category line: headers are random dad things now
     const q = (bar < 0 ? line : line.slice(0, bar)).trim(), a = bar < 0 ? '' : line.slice(bar + 1).replace(/\|/g, ' ').trim();
     if (!q) { skipped.push(i + 1); return; }
-    qs.push({ q, a, cat });
+    qs.push({ q, a });
   });
-  return { cats, qs, skipped };
+  return { qs, skipped };
 }
 
 const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
-const value = () => VALUES[Math.floor(Math.random() * VALUES.length)];
 
-// Returns { cats (one name per column; a category spread over several columns repeats its name), cells:[{c, r, q, a, v}] } or { error }.
+// Returns { cats (one header per column), cells:[{c, r, q, a, v}] } or { error }.
 export function makeBoard(text) {
-  const { cats, qs, skipped } = parseQuestions(text);
+  const { qs, skipped } = parseQuestions(text);
   if (!qs.length) return { error: 'No questions found. Put one question on each line.' };
-  const list = qs.slice(0, MAX_CELLS), n = list.length;
+  const list = shuffle(qs.slice(0, MAX_CELLS)), n = list.length;
   const R = Math.max(1, Math.round(Math.sqrt(n / SHAPE)));   // rows to aim for
-  const cells = [], colNames = [];
-  const groups = cats.map(name => ({ name, qs: [] }));
-  const loose = { name: '', qs: [] };
-  for (const q of list) (q.cat < 0 ? loose : groups[q.cat]).qs.push(q);
-  const hasCats = groups.some(g => g.qs.length);
-  if (hasCats && loose.qs.length) loose.name = 'More';
-  // no categories: the whole board is one group, shuffled
-  const all = (hasCats ? [...groups, loose] : [{ name: '', qs: shuffle(loose.qs) }]).filter(g => g.qs.length);
-  for (const g of all) {
-    const k = Math.ceil(g.qs.length / R);           // columns this group needs
-    const base = colNames.length, rows = Math.ceil(g.qs.length / k);
-    for (let i = 0; i < k; i++) colNames.push(g.name);
-    const full = (rows - 1) * k, left = g.qs.length - full, pad = Math.floor((k - left) / 2);   // a short last row sits in the middle
-    g.qs.forEach((q, i) => cells.push({ c: base + i % k + (i >= full ? pad : 0), r: Math.floor(i / k), q: q.q, a: q.a, v: value() }));
-  }
-  return { cats: colNames, cells, skipped, dropped: qs.length - n };
+  const cols = Math.ceil(n / R), rows = Math.ceil(n / cols);
+  const full = (rows - 1) * cols, pad = Math.floor((cols - (n - full)) / 2);   // a short last row sits in the middle
+  const cells = list.map((q, i) => {
+    const r = Math.floor(i / cols);
+    return { c: i % cols + (i >= full ? pad : 0), r, q: q.q, a: q.a, v: (r + 1) * STEP };
+  });
+  const heads = shuffle(DAD_HEADERS.slice());
+  const cats = Array.from({ length: cols }, (_, i) => heads[i % heads.length] + (i >= heads.length ? ' ' + (Math.floor(i / heads.length) + 1) : ''));
+  return { cats, cells, skipped, dropped: qs.length - n };
 }

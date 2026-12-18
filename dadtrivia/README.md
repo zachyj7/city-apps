@@ -21,9 +21,10 @@ their seat with scores kept (a heartbeat replaces a connection that died quietly
 
 ## Questions file
 
-Plain text, one question per line. Optional `| Answer` after a question (the TV shows it when the question is over) and
-optional `# Category` lines. Lines starting with `//` are ignored. Values ($100–$500) are dealt at random. The board is sized
-to however many questions there are (up to 200); a category with many questions wraps into extra columns. See `www/sample.txt`.
+Plain text, one question per line. Optional `| Answer` after a question (the TV shows it when the question is over).
+Lines starting with `//` (and old `# Category` lines) are ignored. The questions are shuffled onto a board sized to however
+many there are (up to 200). Each column gets a random funny header about dads (`DAD_HEADERS` in `www/js/board.js`; it
+doesn't have to match the questions), and values rise down each column: $100, $200, $300… See `www/sample.txt`.
 
 ## Running it
 

@@ -1,6 +1,7 @@
 // Dummy questions for testing Dad Trivia (38, about the same as the real set). Answers are made up.
-// Format: one question per line. Optional: "| Answer" after a question shows it on the TV afterwards,
-// and a line starting with # starts a category. Lines starting with // are ignored. Values are dealt at random.
+// Format: one question per line. Optional: "| Answer" after a question shows it on the TV afterwards.
+// Lines starting with // are ignored. The questions are shuffled onto the board; column headers are random dad things
+// and values rise down each column.
 What was the name of Dad's first dog? | Buster
 What color was Dad's first car? | Red
 What's Dad's go-to order at a diner?
