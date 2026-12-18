@@ -7,7 +7,7 @@ A quiz-board game about Dad, played in one room. Each device picks a role when i
 - **Host** (made for an iPad, works on a phone) – taps the question a player picks, then taps the player who got it right
   (adds the value) or **Nobody got it**. No answers on the host: she knows them. **↶ Undo** takes back the last change;
   tapping a name under the board fixes a score or removes a player.
-- **Player** (phone, up to 6) – their score and one big buzzer. Buzzing counts the moment the finger touches the screen;
+- **Player** (phone, up to 6) – their score and one big buzzer, which beeps on every press like a real one (the only sound a phone makes). Buzzing counts the moment the finger touches the screen;
   phones keep their clocks in step with the room and the room waits 120 ms for an earlier press still on its way.
   Buzzers stay open after the first buzz, so the TV lists everyone in order.
 - **Daily Double** – one random tile. No buzzing: the host taps who picked it, sets the bet ($5 up to their score, or up to

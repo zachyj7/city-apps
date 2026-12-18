@@ -156,6 +156,7 @@ $('codeIn').onkeydown = $('nameIn').onkeydown = e => { if (e.key === 'Enter') $(
 $('joinGo').onclick = () => {
   const code = $('codeIn').value.trim().toUpperCase(), name = $('nameIn').value.trim();
   if (!/^[A-Z]{4}$/.test(code)) { $('joinErr').textContent = 'Type the 4-letter code shown on the TV.'; return; }
+  if (joinRole === 'player') audio();   // this tap lets the buzzer beep straight away
   if (joinRole === 'player' && !name) { $('joinErr').textContent = 'Type your name.'; $('nameIn').focus(); return; }
   store.set('lastRoom', code);
   if (name) store.set('name', name);
@@ -532,7 +533,8 @@ function playerInit(name) {
   me.name = name;
   const btn = $('buzzer');
   // buzz on the first touch, not on release: that's the fastest the browser will tell us
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); buzz(); }, { passive: false });
+  // the buzz goes out first, then the phone beeps on every press (counted or not), like a real buzzer
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); buzz(); audio(); play('beep'); }, { passive: false });
   btn.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
