@@ -50,7 +50,7 @@ input { font: inherit; }
 
 /* the board (TV and host) */
 .board { display: grid; gap: 1vmin; flex: 1; padding: 1vmin 1.4vmin; }
-.cat { background: var(--tile2); border-radius: 1vmin; display: flex; align-items: center; justify-content: center; text-align: center; padding: .6vmin; font-weight: 800; text-transform: uppercase; line-height: 1.1; color: var(--cream); overflow: hidden; word-break: break-word; }
+.cat { background: var(--tile2); border-radius: 1vmin; display: flex; align-items: center; justify-content: center; text-align: center; padding: .6vmin; font-weight: 800; text-transform: uppercase; line-height: 1.1; color: var(--cream); overflow: hidden; overflow-wrap: normal; word-break: normal; }
 .cat:empty { background: transparent; }
 .tile { background: linear-gradient(160deg, #23806a, var(--tile)); border-radius: 1vmin; display: flex; align-items: center; justify-content: center; font: 900 1em Georgia, serif; color: var(--cream); text-shadow: 0 .3vmin 0 rgba(0,0,0,.35); box-shadow: inset 0 -.5vmin 0 rgba(0,0,0,.25); }
 .tile.done { background: var(--tiledone); color: transparent; text-shadow: none; box-shadow: none; }
@@ -283,3 +283,15 @@ html, body { background: var(--bg); }
 #scrScores .who { display: flex; align-items: center; gap: .8vmin; max-width: 100%; min-width: 0; font-size: clamp(14px, 2.6vmin, 40px); }
 #scrScores .pts { font-size: clamp(18px, 4vmin, 64px); white-space: nowrap; line-height: 1.05; }
 #scrScores .score.buzz { transform: scale(1.06); }
+
+/* TV: nothing but the tiles */
+#scrBoard { margin: 0; padding: .6vmin; }
+.scrjoin { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.55); }
+.sjin { background: var(--panel); border: .8vmin solid var(--line); outline: .4vmin solid var(--gold); padding: 4vmin 5vmin; display: flex; align-items: center; gap: 4vmin; }
+.sjin .qr svg { width: 30vmin; }
+.sjtxt { font-size: 3.6vmin; line-height: 1.5; color: #fff; }
+.sjtxt .code { font-size: 9vmin; display: inline-block; margin-top: 1vmin; }
+.soundhint { position: fixed; bottom: 2vmin; left: 50%; transform: translateX(-50%); z-index: 20; background: #000; color: var(--gold); border: 2px solid var(--gold); border-radius: 99px; padding: 1vmin 3vmin; font-size: 2.4vmin; }
+.joinsheet { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; }
+.joinsheet .qr svg { width: min(60vw, 360px); }
+.joinsheet .code { font-size: 64px; }

@@ -37,15 +37,12 @@
 
 <!-- TV -->
 <section id="screen" class="page">
-  <header class="bar">
-    <div class="logo small">Dad <span>Trivia</span></div>
-    <div class="joinInfo"><div id="scrQr" class="qr"></div><div>Join at <b id="scrUrl"></b><br>Code <b id="scrCode" class="code"></b></div></div>
-    <div class="tools">
-      <button id="scrSound" class="tool hide">🔊 Turn on sound</button>
-      <button id="scrFull" class="tool">⛶ Full screen</button>
-      <button id="scrMenu" class="tool">☰</button>
-    </div>
-  </header>
+  <!-- the TV shows only the tiles; the join code shows until the first player joins, the menu opens on a double-click -->
+  <div id="scrJoin" class="scrjoin hide"><div class="sjin">
+    <div id="scrQr" class="qr"></div>
+    <div class="sjtxt">Players: scan this with your phone<br>or go to <b id="scrUrl"></b><br>Code <b id="scrCode" class="code"></b></div>
+  </div></div>
+  <button id="scrSound" class="soundhint hide">🔊 Click anywhere to turn on sound</button>
   <div id="scrSetup" class="setup">
     <h2>Load the questions</h2>
     <p>One question per line. Add <code>| Answer</code> after a question to show the answer on the TV afterwards (optional). Start a category with <code># Name</code> (optional).</p>
@@ -57,7 +54,7 @@
     <p class="hint">The host can load questions from their phone too.</p>
   </div>
   <div id="scrBoard" class="board"></div>
-  <footer id="scrScores" class="scores"></footer>
+  <footer id="scrScores" class="scores hide"></footer>
   <div id="zoom" class="zoom hide"><div class="zin">
     <div id="zCat" class="zcat"></div>
     <div id="zQ" class="zq"></div>

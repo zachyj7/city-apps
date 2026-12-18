@@ -233,7 +233,7 @@ function fitBoard(el) {
   el.style.setProperty('--tilefs', Math.max(10, Math.min(w * 0.27, ht * 0.5)) + 'px');
   if (h) {
     const cw = Math.min(...[...el.querySelectorAll('.cat')].map(c => c.offsetWidth / Math.max(1, c.textContent.split(/\s+/).reduce((m, x) => Math.max(m, x.length), 1))));
-    el.style.setProperty('--catfs', Math.max(9, Math.min(cw * 1.5, h.offsetHeight * 0.3, w * 0.2)) + 'px');
+    el.style.setProperty('--catfs', Math.max(9, Math.min(cw * 1.25, h.offsetHeight * 0.3, w * 0.2)) + 'px');
   }
 }
 const fitObs = window.ResizeObserver ? new ResizeObserver(es => es.forEach(e => fitBoard(e.target))) : null;
@@ -244,7 +244,7 @@ const pById = id => S && S.players.find(p => p.id === id);
 const pill = p => `<span class="pill" style="background:${p ? p.color : '#ccc'}">${esc(p ? p.name : '?')}</span>`;
 
 // ---------- TV ----------
-let zoomCell = null, prev = null, qrDrawn = false;
+let zoomCell = null, prev = null, qrDrawn = false, joinShown = false;
 function screenInit(room) {
   const url = location.origin + location.pathname + '?room=' + room;
   $('scrCode').textContent = room;
@@ -255,9 +255,12 @@ function screenInit(room) {
     $('scrQr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); qrDrawn = true;
   };
   qr(); if (!qrDrawn) window.addEventListener('load', qr);
-  $('scrFull').onclick = () => { audio(); (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}); };
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
   $('scrSound').onclick = () => { audio(); setTimeout(updateSoundBtn, 100); play('join'); };
-  $('scrMenu').onclick = () => sheet(`<h3>TV menu</h3>
+  // the TV shows only the tiles, so its menu opens on a double-click (or the M key)
+  const menu = () => sheet(`<h3>TV menu</h3>
+    <button class="big go" id="mFull">⛶ Full screen on / off</button>
+    <button class="big" id="mJoin">Show the join code</button>
     <button class="big" data-load="file">📄 Open a different questions file</button>
     <button class="big" data-load="sample">Use the dummy questions</button>
     <button class="big" data-load="paste">Paste questions</button>
@@ -265,12 +268,17 @@ function screenInit(room) {
     <button class="big" id="mNew">New game code</button>
     <button class="big" id="mLeave">Leave (choose a different role)</button>
     <button class="big" id="mClose">Close</button>`, el => {
+    el.querySelector('#mFull').onclick = () => { closeSheet(); full(); };
+    el.querySelector('#mJoin').onclick = () => { closeSheet(); joinShown = true; $('scrJoin').classList.remove('hide'); };
     el.querySelectorAll('[data-load]').forEach(b => b.onclick = () => loadQuestions(b.dataset.load));
     el.querySelector('#mRestart').onclick = () => { net.send({ t: 'restart' }); closeSheet(); };
     el.querySelector('#mNew').onclick = () => { store.set('screenRoom', newCode()); store.set('last', { role: 'screen', room: store.get('screenRoom'), at: Date.now() }); location.replace(location.pathname + '?room=' + store.get('screenRoom')); };
     el.querySelector('#mLeave').onclick = () => { store.set('screenRoom', null); leave(); };
     el.querySelector('#mClose').onclick = closeSheet;
   });
+  $('screen').addEventListener('dblclick', menu);
+  addEventListener('keydown', e => { if (role === 'screen' && (e.key === 'm' || e.key === 'M')) menu(); if (role === 'screen' && (e.key === 'f' || e.key === 'F')) full(); });
+  $('scrJoin').onclick = () => { joinShown = false; $('scrJoin').classList.add('hide'); };
   updateSoundBtn();
   document.addEventListener('pointerdown', () => { if (role === 'screen' && !soundOn()) { audio(); setTimeout(updateSoundBtn, 100); } });
 }
@@ -286,6 +294,8 @@ function screenState(s) {
   updateSoundBtn();
   $('scrSetup').classList.toggle('hide', s.hasBoard);
   $('scrBoard').classList.toggle('hide', !s.hasBoard);
+  if (s.players.length && was && !was.players.length) joinShown = false;   // first player is in: just the tiles from now on
+  $('scrJoin').classList.toggle('hide', !(s.hasBoard && (!s.players.length || joinShown)));
   if (s.board) drawBoard($('scrBoard'), s.board);
   // scores
   const list = s.players.length ? [...s.players].sort((a, b) => b.score - a.score) : [];
@@ -453,6 +463,7 @@ $('hostMenu').onclick = () => sheet(`<h3>Host menu</h3>
   <button class="big" data-load="file">📄 Open a different questions file</button>
   <button class="big" data-load="sample">Use the dummy questions</button>
   <button class="big" data-load="paste">Paste questions</button>
+  <button class="big go" id="mJoin">Show the join code</button>
   <button class="big" id="mRestart">Start over (same questions, scores to $0)</button>
   <p>Tap a player's name under the board to fix their score.</p>
   <button class="big" id="mLeave">Leave (choose a different role)</button>
@@ -464,7 +475,17 @@ $('hostMenu').onclick = () => sheet(`<h3>Host menu</h3>
   });
   el.querySelector('#mLeave').onclick = leave;
   el.querySelector('#mClose').onclick = closeSheet;
+  el.querySelector('#mJoin').onclick = showJoin;
 });
+// the code (and a QR code) so more players can join from their phones
+function showJoin() {
+  const url = location.origin + location.pathname + '?room=' + net.room;
+  let svg = '';
+  if (window.qrcode) { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+  sheet(`<div class="joinsheet"><h3>Players: scan this with your phone</h3><div class="qr">${svg}</div>
+    <p>or go to <b>${esc(url.replace(/^https?:\/\//, '').replace(/\?room=.*/, ''))}</b></p><div>Code <b class="code">${esc(net.room)}</b></div>
+    <button class="big go" id="jDone">Done</button></div>`, el => el.querySelector('#jDone').onclick = closeSheet);
+}
 
 // ---------- Player ----------
 let me = { name: '' }, pressed = null, openTimer = null;
