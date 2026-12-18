@@ -340,9 +340,9 @@ function screenState(s) {
   // scores
   const list = s.players.length ? [...s.players].sort((a, b) => b.score - a.score) : [];
   const order = s.phase === 'q' && s.cur ? s.cur.buzzes : [];
-  $('scrScores').style.gridTemplateColumns = `repeat(${Math.max(1, list.length)}, minmax(0, 1fr))`;
+  $('scrScores').classList.toggle('hide', !s.hasBoard || !list.length);
   $('scrScores').innerHTML = list.length ? list.map(p => { const k = order.indexOf(p.id); return `<div class="score${p.on ? '' : ' off'}${p.score < 0 ? ' neg' : ''}${k === 0 ? ' buzz' : ''}"${k >= 0 ? ` style="border-color:${p.color}"` : ''}><span class="who"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span></span><span class="pts">${money(p.score)}</span></div>`; }).join('')
-    : '<div class="score empty">Players: scan the code or go to the address above on your phone</div>';
+    : '';
   if (was && s.players.length > was.players.length) play('join');
 
   // question zoom

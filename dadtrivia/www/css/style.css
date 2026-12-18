@@ -305,3 +305,22 @@ html, body { background: var(--bg); }
 #host .hbar { padding-left: 46px; }
 #player .pscore { padding: 0 44px; }
 .switchsheet .big.cur { outline: 3px solid var(--gold); }
+
+/* TV scores: a column down the left side, one player per row (name, then score), beside the tiles */
+#screen.on { flex-direction: row; }
+#screen #scrBoard { flex: 1; min-width: 0; }
+#screen #scrSetup { flex: 1; }
+#scrScores { order: -1; display: flex; flex-direction: column; justify-content: center; gap: 1vmin; width: clamp(180px, 19vw, 380px); max-width: none; margin: 0; padding: .6vmin 0 .6vmin .6vmin; flex: none; }
+#scrScores .score { flex-direction: row; justify-content: space-between; align-items: center; gap: 1vmin; border-radius: 0; padding: 1.4vmin 1.4vmin; border: .5vmin solid var(--line); background: var(--panel); transform-origin: left center; }
+#scrScores .who { font-size: clamp(14px, 2.8vmin, 44px); font-weight: 800; min-width: 0; flex: 1; }
+#scrScores .nm { color: #fff; }
+#scrScores .pts { font-size: clamp(16px, 3.4vmin, 56px); flex: none; }
+#scrScores .score.buzz { transform: scale(1.04); }
+#scrScores .score { width: 100%; max-width: none; min-width: 0; box-sizing: border-box; }
+#scrScores .who { overflow: hidden; }
+#scrScores .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* each player's card: name on top, gold score underneath, so names have room */
+#scrScores { width: clamp(190px, 21vw, 420px); }
+#scrScores .score { flex-direction: column; align-items: stretch; gap: .2vmin; padding: 1vmin 1.4vmin; }
+#scrScores .who { font-size: clamp(14px, 2.6vmin, 40px); }
+#scrScores .pts { font-size: clamp(18px, 4.2vmin, 64px); text-align: right; line-height: 1; }
