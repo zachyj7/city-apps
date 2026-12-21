@@ -316,7 +316,7 @@ typeface designed by the Braille Institute for readers with low vision, in which
 (like 1, l and I, or 0 and O) are drawn to look clearly different. Headings use <b>Fredoka</b>, a rounded,
 friendly display face, and the names pressed into the racks use <b>Yellowtail</b>, a script face. All come from
 <b>Google Fonts</b>.</p>
-<p>Every color on a tile also has its own shape (club, heart, spade, diamond) so color is never the only clue. (In December 2026 the orange tiles were shifted toward amber-yellow, <code>#e0a000</code>, so they stand further apart from the red ones.)
+<p>Every color on a tile also has its own shape (club, heart, spade, diamond) so color is never the only clue. (In December 2026 the orange tiles were shifted toward amber, <code>#e88a00</code>, so they stand further apart from the red ones.)
 <b>A− / A+</b> scales everything, there is a dark mode, and animations calm down for people who ask their device
 for reduced motion (<code>prefers-reduced-motion</code>). Each player's color drives a set of CSS custom
 properties (<code>--rk</code>, <code>--rk-hi</code>, <code>--rk-deep</code> and friends) so their rack, seat
