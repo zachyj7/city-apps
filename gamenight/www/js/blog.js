@@ -333,6 +333,9 @@ in <code>localStorage</code> on every device at the table (<code>lifetime.js</co
 together, they compare notes through the referee and pass along any records the others are missing. Because
 records have ids, nothing is ever counted twice, and a tablet that skipped a month catches up the next time it
 joins.</p>
+<p>Stats are kept per family name, picked from the join list (<code>PROFILES</code> in <code>games.js</code>), with
+"Someone else" counted as Guest. Adding a person is one word in that list (Anna joined it in December 2026); the
+referee only accepts names on it, so the new name works once everyone has the updated page.</p>
 <p>Smaller things live in the browser too: settings (keys starting <code>jg-</code>, from the Jensen Games days, so
 they carried over through both renames), each tab's rack layout, and the latest game snapshot in
 <code>sessionStorage</code> so a reload doesn't lose your place.</p>
