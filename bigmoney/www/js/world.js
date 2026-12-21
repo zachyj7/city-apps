@@ -1,25 +1,9 @@
-// Loads the Blender exports, dresses a few materials the exporter can't express, and answers "can I stand here?".
+// Loads the Blender exports (textures included), dresses a few materials the exporter can't express, and answers "can I stand here?".
 import * as THREE from './vendor/three.module.min.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { G, NPC_LOOKS } from './state.js';
 import { makeAvatar, prop } from './avatar.js';
 
-function carpetTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
-  const x = c.getContext('2d');
-  x.fillStyle = '#6e1424'; x.fillRect(0, 0, 256, 256);
-  x.strokeStyle = '#c9983a'; x.lineWidth = 5;
-  for (const [ox, oy] of [[0, 0], [128, 128], [-128, 128], [128, -128], [256, 0], [0, 256], [256, 256]]) {
-    x.beginPath(); x.moveTo(ox + 64, oy); x.lineTo(ox + 128, oy + 64); x.lineTo(ox + 64, oy + 128); x.lineTo(ox, oy + 64); x.closePath(); x.stroke();
-    x.fillStyle = '#8f1c30'; x.fill();
-    x.fillStyle = '#e0b040'; x.beginPath(); x.arc(ox + 64, oy + 64, 9, 0, 7); x.fill();
-  }
-  x.fillStyle = '#4a0c18';
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.beginPath(); x.arc(i * 64, j * 64 + (i % 2 ? 0 : 0), 5, 0, 7); x.fill(); }
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
 function rippleTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const x = c.getContext('2d');
@@ -43,13 +27,15 @@ export async function loadWorld(onProgress) {
   for (const o of props.scene.children) G.props[o.name] = o;
   const scene = G.scene;
   scene.add(casino.scene);
+  G.worldRoot = casino.scene;   // what bullets, rockets and grenades hit
   const seen = new Set();
   casino.scene.traverse(m => {
     if (!m.isMesh || seen.has(m.material)) return;
     seen.add(m.material);
     const mt = m.material, n = mt.name;
-    if (n === 'carpet') { mt.map = carpetTexture(); mt.color.set('#ffffff'); mt.needsUpdate = true; }
-    else if (n === 'water') { mt.map = G.waterTex = rippleTexture(); mt.color.set('#ffffff'); mt.transparent = true; mt.opacity = 0.84; mt.roughness = 0.1; mt.metalness = 0.3; mt.depthWrite = false; mt.needsUpdate = true; }
+    const aniso = G.renderer.capabilities.getMaxAnisotropy();
+    for (const k of ['map', 'normalMap']) if (mt[k]) { mt[k].anisotropy = Math.min(8, aniso); mt[k].needsUpdate = true; }
+    if (n === 'water') { mt.map = G.waterTex = rippleTexture(); mt.color.set('#ffffff'); mt.transparent = true; mt.opacity = 0.84; mt.roughness = 0.1; mt.metalness = 0.3; mt.depthWrite = false; mt.needsUpdate = true; }
     else if (n === 'glass') { mt.transparent = true; mt.opacity = 0.25; mt.depthWrite = false; }
     else if (n === 'gold') { mt.emissive.set('#7a5206'); mt.emissiveIntensity = 1; }
   });

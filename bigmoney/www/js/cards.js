@@ -28,6 +28,66 @@ export function bjTotal(cards) {
   return { t, soft: aces > 0 };
 }
 
+export const bjValue = c => { const r = c % 13; return r === 12 ? 11 : r >= 8 ? 10 : r + 2; };
+export const bjCanSplit = cs => cs.length === 2 && bjValue(cs[0]) === bjValue(cs[1]);
+// "7/17" for a soft hand that could still be either, else the number
+export function bjLabel(cards) {
+  const v = cards.filter(c => c >= 0);
+  if (!v.length) return '';
+  const { t, soft } = bjTotal(v);
+  if (v.length === 2 && t === 21) return 'BJ';
+  return soft && t < 21 ? `${t - 10}/${t}` : String(t);
+}
+
+// Side bets. Each returns [name, pays n to 1] or ['', 0].
+export function perfectPairs([a, b]) {
+  if (a % 13 !== b % 13) return ['', 0];
+  const sa = (a / 13) | 0, sb = (b / 13) | 0, red = x => x === 1 || x === 2;
+  if (sa === sb) return ['Perfect Pair', 25];
+  if (red(sa) === red(sb)) return ['Coloured Pair', 12];
+  return ['Mixed Pair', 6];
+}
+export function twentyOneThree(cs) {
+  const r = cs.map(c => c % 13).sort((x, y) => x - y), su = cs.map(c => (c / 13) | 0);
+  const flush = su[0] === su[1] && su[1] === su[2];
+  const trips = r[0] === r[2];
+  const straight = !trips && ((r[2] - r[0] === 2 && r[1] - r[0] === 1) || (r[0] === 0 && r[1] === 1 && r[2] === 12));
+  if (trips && flush) return ['Suited Trips', 100];
+  if (straight && flush) return ['Straight Flush', 40];
+  if (trips) return ['Three of a Kind', 30];
+  if (straight) return ['Straight', 10];
+  if (flush) return ['Flush', 5];
+  return ['', 0];
+}
+
+// Basic strategy for this table (6 decks, dealer stands on soft 17, double after split, late surrender).
+// up: the dealer's up card. Returns 'hit' | 'stand' | 'double' | 'split' | 'surrender'.
+export function bjAdvice(cards, up, can = {}) {
+  const d = bjValue(up), { t, soft } = bjTotal(cards), two = cards.length === 2;
+  const dbl = x => (two && can.double ? 'double' : x);
+  if (two && can.split && bjCanSplit(cards)) {
+    const p = bjValue(cards[0]);
+    const yes = { 11: true, 8: true, 10: false, 5: false, 9: d !== 7 && d < 10, 7: d <= 7, 6: d <= 6, 4: d === 5 || d === 6, 3: d <= 7, 2: d <= 7 }[p];
+    if (yes) return 'split';
+  }
+  if (two && can.surrender && !soft && ((t === 16 && d >= 9) || (t === 15 && d === 10))) return 'surrender';
+  if (soft && t < 21) {
+    if (t >= 20) return 'stand';
+    if (t === 19) return d === 6 ? dbl('stand') : 'stand';
+    if (t === 18) return d <= 6 ? dbl('stand') : d <= 8 ? 'stand' : 'hit';
+    if (t === 17) return d >= 3 && d <= 6 ? dbl('hit') : 'hit';
+    if (t >= 15) return d >= 4 && d <= 6 ? dbl('hit') : 'hit';
+    return d >= 5 && d <= 6 ? dbl('hit') : 'hit';
+  }
+  if (t >= 17) return 'stand';
+  if (t >= 13) return d <= 6 ? 'stand' : 'hit';
+  if (t === 12) return d >= 4 && d <= 6 ? 'stand' : 'hit';
+  if (t === 11) return dbl('hit');
+  if (t === 10) return d <= 9 ? dbl('hit') : 'hit';
+  if (t === 9) return d >= 3 && d <= 6 ? dbl('hit') : 'hit';
+  return 'hit';
+}
+
 // Best poker hand from up to seven cards, as one number: higher wins, equal ties.
 export function evalHand(cs) {
   const rc = new Array(13).fill(0), sc = [0, 0, 0, 0], sm = [0, 0, 0, 0];

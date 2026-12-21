@@ -32,6 +32,33 @@ function nameTag(text) {
   return s;
 }
 
+// A speech bubble (or a big emoji) drawn on a canvas, floating over someone's head.
+function bubble(text, emoji) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = 512; c.height = 256;
+  if (emoji) {
+    x.font = '170px system-ui, "Segoe UI Emoji", "Apple Color Emoji", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(text, 256, 140);
+  } else {
+    x.font = '600 34px system-ui, sans-serif';
+    const words = String(text).split(/\s+/), lines = [];
+    let ln = '';
+    for (const w of words) { const t = ln ? ln + ' ' + w : w; if (x.measureText(t).width > 440 && ln) { lines.push(ln); ln = w; } else ln = t; }
+    if (ln) lines.push(ln);
+    const L = lines.slice(0, 4), lh = 42, h = L.length * lh + 30, w = Math.min(492, Math.max(...L.map(l => x.measureText(l).width)) + 44), top = 226 - h;
+    x.fillStyle = 'rgba(255,255,255,.96)'; x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = 3;
+    x.beginPath(); x.roundRect((512 - w) / 2, top, w, h, 26); x.fill(); x.stroke();
+    x.beginPath(); x.moveTo(236, top + h - 1); x.lineTo(256, 252); x.lineTo(276, top + h - 1); x.fill();
+    x.fillStyle = '#1b1220'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    L.forEach((l, i) => x.fillText(l, 256, top + 15 + lh / 2 + i * lh, 450));
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, depthTest: false, transparent: true }));
+  s.renderOrder = 10;
+  s.scale.set(2, 1, 1);
+  return s;
+}
+
 export function makeAvatar(look, name) {
   const root = new THREE.Group(), body = new THREE.Group();
   body.scale.setScalar(0.92);
@@ -56,7 +83,17 @@ export function makeAvatar(look, name) {
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.03; root.add(shadow);
   let tag = null;
   const worn = {};
+  let said = null, popped = [];
   const A = { root, J, hand, t: Math.random() * 10, walk: 0, held: null, heldName: '', look: null,
+    // a speech bubble over the head for a few seconds
+    say(text, secs = 6) {
+      if (said) { root.remove(said.s); said.s.material.map.dispose(); }
+      said = { s: bubble(text), until: A.t + secs };
+      said.s.position.y = 2.75; root.add(said.s);
+      if (tag) tag.visible = false;
+    },
+    // a big emoji that floats up and fades
+    pop(e) { const s = bubble(e, true); s.scale.set(1.1, 0.55, 1); s.position.y = 2.2; root.add(s); popped.push({ s, t: 0 }); },
     setName(n) { if (tag) { root.remove(tag); tag.material.map.dispose(); } tag = n ? nameTag(n) : null; if (tag) root.add(tag); },
     setLook(lk) {
       A.look = lk = lk || {};
@@ -93,6 +130,15 @@ export function makeAvatar(look, name) {
       else if (a === 3) { aR = -1.45; aL = -1.3; aLz = -0.5; aRz = 0.25; trot = 0.3; }
       else if (a === 4) { const d = t * 6; ty = Math.abs(Math.sin(d)) * 0.08; trot = Math.sin(d * 0.5) * 0.5; aL = -2.6 + Math.sin(d) * 0.5; aR = -2.6 - Math.sin(d) * 0.5; lL = Math.sin(d) * 0.4; lR = -Math.sin(d) * 0.4; hx = Math.sin(d) * 0.1; }
       else if (a === 5) { aR = -2.7; aRz = -0.4 + Math.sin(t * 9) * 0.35; }
+      else if (a === 6) { const c = Math.abs(Math.sin(t * 11)); aL = aR = -1.25; aLz = -0.25 - c * 0.35; aRz = 0.25 + c * 0.35; }          // clap
+      else if (a === 7) { const j = Math.abs(Math.sin(t * 7)); ty = j * 0.16; aL = aR = -2.9; aLz = 0.3; aRz = -0.3; lL = lR = -j * 0.25; } // cheer
+      else if (a === 8) { trot = Math.sin(t * 14) * 0.08; hx = Math.sin(t * 14) * 0.08; aL = aR = -0.3; aLz = 0.5; aRz = -0.5; ty = Math.abs(Math.sin(t * 14)) * 0.03; } // laugh
+      else if (a === 9) { aR = -1.55; aRz = 0.05; }                                                                                        // point
+      else if (a === 10) { aR = -1.2; aRz = 0.5 + Math.sin(t * 4) * 0.05; }                                                                // thumbs up
+      else if (a === 11) { trot = 0; ty = -0.02; aL = aR = 0.15; hx = 0; body.rotation.x = 0; }                                                // bow (torso tips below)
+      else if (a === 12) { aR = -2.4; aRz = 0.9; hx = 0.25; }                                                                               // facepalm
+      else if (a === 14) { aL = aR = -1.3 + Math.sin(t * 3) * 0.05; aLz = -0.28; aRz = 0.28; ty = Math.abs(Math.sin(t * 3)) * 0.02; }                 // holding up a catch
+      else if (a === 13) { const s2 = Math.sin(t * 5); trot = s2 * 0.6; aL = aR = -1.4 + s2 * 0.3; aLz = 0.8; aRz = -0.8; lL = s2 * 0.3; lR = -s2 * 0.3; ty = Math.abs(s2) * 0.05; } // robot-ish shuffle
       else { ty = Math.sin(t * 1.6) * 0.006; }
       const k = Math.min(1, dt * 14);
       J.legL.rotation.x = lerp(J.legL.rotation.x, lL, k); J.legR.rotation.x = lerp(J.legR.rotation.x, lR, k);
@@ -100,8 +146,13 @@ export function makeAvatar(look, name) {
       J.armL.rotation.z = lerp(J.armL.rotation.z, aLz, k); J.armR.rotation.z = lerp(J.armR.rotation.z, aRz, k);
       J.torso.rotation.y = lerp(J.torso.rotation.y, trot, k);
       J.head.rotation.z = lerp(J.head.rotation.z, hx, k);
+      J.torso.rotation.x = lerp(J.torso.rotation.x, a === 11 ? 0.75 : 0, k);
       body.position.y = by + ty;
       shadow.visible = root.position.y < 0.5;
+      if (said && A.t > said.until) { root.remove(said.s); said.s.material.map.dispose(); said = null; if (tag) tag.visible = true; }
+      else if (said) said.s.material.opacity = Math.min(1, (said.until - A.t) * 2);
+      for (const p of popped) { p.t += dt; p.s.position.y = 2.2 + p.t * 0.5; p.s.material.opacity = Math.max(0, 1 - Math.max(0, p.t - 1.2) * 1.5); }
+      popped = popped.filter(p => { if (p.t < 2) return true; root.remove(p.s); p.s.material.map.dispose(); return false; });
     },
     dispose() { if (tag) tag.material.map.dispose(); for (const n in mats) mats[n].dispose(); },
   };
