@@ -596,7 +596,7 @@ function playerState(s) {
   if (s.phase === 'ans' && s.last) {
     const w = pById(s.last.pid);
     if (s.last.ok && s.last.pid === cid) return setBuzzer('first', `+${money(s.last.v)}`, 'Nice one!');
-    return setBuzzer('out', 'Wait', s.last.ok && w ? `${w.name} got it` : 'Look at the TV for the answer');
+    return setBuzzer('out', 'Wait', s.last.ok && w ? `${w.name} got it` : 'Nobody got it');
   }
   setBuzzer('out', 'Wait', s.hasBoard ? 'Waiting for the next question' : 'Waiting for the game to start');
 }
