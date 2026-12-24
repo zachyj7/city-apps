@@ -62,7 +62,7 @@
   <header class="hbar"><span class="hcode">Code <b id="hostCode"></b></span><button id="hostMenu" class="tool">☰ Menu</button></header>
   <div id="hostSetup" class="setup">
     <h2>Load the questions</h2>
-    <p>A plain text file with one question per line. You can change them any time from ☰ Menu.</p>
+    <p>A text file (.txt) or Word document (.docx) with one question per line. You can change them any time from ☰ Menu.</p>
     <div class="setupBtns">
       <button class="big go" data-load="file">📄 Open a questions file</button>
       <button class="big testonly" data-load="sample">Use the dummy questions</button>
@@ -106,7 +106,7 @@
 <div id="conn" class="conn hide">Reconnecting…</div>
 <button id="backBtn" class="backbtn hide" aria-label="Switch role (hold)"><span>‹</span></button>
 <div id="backHint" class="backhint hide">Hold to switch role</div>
-<input id="fileIn" type="file" accept=".txt,text/plain" hidden>
+<input id="fileIn" type="file" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
 <script type="module" src="js/app.js"></script>

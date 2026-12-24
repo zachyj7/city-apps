@@ -1,6 +1,7 @@
 // Dad Trivia: one page, three roles. The TV (Screen) shows the board and plays the sounds, the Host's phone picks
 // questions and says right or wrong, and each Player's phone is a buzzer. They all talk to one room on Cloudflare.
 import { makeBoard } from './board.js';
+import { readQuestionsFile } from './readfile.js';
 import { audio, play, soundOn } from './sound.js';
 
 const $ = id => document.getElementById(id);
@@ -239,9 +240,7 @@ function loadQuestions(how) {
 document.querySelectorAll('[data-load]').forEach(b => b.onclick = () => loadQuestions(b.dataset.load));
 $('fileIn').onchange = () => {
   const f = $('fileIn').files[0]; if (!f) return;
-  const rd = new FileReader();
-  rd.onload = () => sendBoard(String(rd.result));
-  rd.readAsText(f);
+  readQuestionsFile(f).then(t => sendBoard(t)).catch(e => alertSheet(e.message));
 };
 
 // ---------- the board grid (TV and host) ----------

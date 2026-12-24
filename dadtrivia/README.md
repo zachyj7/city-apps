@@ -24,7 +24,7 @@ their seat with scores kept (a heartbeat replaces a connection that died quietly
 Only the host loads questions: on first joining, and any time after from ☰ Menu (new questions reset the scores). The TV
 just shows the join code and waits for the host, then shows the board.
 
-Plain text, one question per line, no answers (the host knows them). Lines starting with `//` (and old `# Category`
+A text file (.txt) or a Word document (.docx, read in the browser by `www/js/readfile.js`), one question per line, no answers (the host knows them). Lines starting with `//` (and old `# Category`
 lines) are ignored; a line written `Question | Answer` still loads, but the answer is dropped and never shown. The questions are shuffled onto a board sized to however
 many there are (up to 200). Each column gets a random funny header about dads (`DAD_HEADERS` in `www/js/board.js`; it
 doesn't have to match the questions), and values rise down each column: $100, $200, $300… See `www/sample.txt`.
