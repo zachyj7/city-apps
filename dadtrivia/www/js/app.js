@@ -8,10 +8,10 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&am
 const money = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString();
 const params = new URLSearchParams(location.search);
 const DEPLOYED = 'https://dadtrivia.gamenight-video-worker.workers.dev';
-// Test build: a new game on the TV starts with the 38 dummy questions in sample.txt.
+// Test build: the host gets a "Use the dummy questions" button (the 38 in sample.txt).
 // Set TEST_BUILD to false for game night (or open the page with ?test to get it back).
 const TEST_BUILD = true || params.has('test');
-const PRELOAD_DUMMY = TEST_BUILD;
+if (!TEST_BUILD) document.documentElement.classList.add('notest');   // hides the dummy-questions buttons
 
 // Where the room server is: the same address when the Worker serves the page (or wrangler dev), else the deployed Worker.
 function serverBase() {
@@ -306,16 +306,12 @@ function screenInit(room) {
   const menu = () => sheet(`<h3>TV menu</h3>
     <button class="big go" id="mFull">⛶ Full screen on / off</button>
     <button class="big" id="mJoin">Show the join code</button>
-    <button class="big" data-load="file">📄 Open a different questions file</button>
-    <button class="big" data-load="sample">Use the dummy questions</button>
-    <button class="big" data-load="paste">Paste questions</button>
     <button class="big" id="mRestart">Start over (same questions, scores to $0)</button>
     <button class="big" id="mNew">New game code</button>
     <button class="big" id="mLeave">Leave (choose a different role)</button>
     <button class="big" id="mClose">Close</button>`, el => {
     el.querySelector('#mFull').onclick = () => { closeSheet(); full(); };
     el.querySelector('#mJoin').onclick = () => { closeSheet(); joinShown = true; $('scrJoin').classList.remove('hide'); };
-    el.querySelectorAll('[data-load]').forEach(b => b.onclick = () => loadQuestions(b.dataset.load));
     el.querySelector('#mRestart').onclick = () => { net.send({ t: 'restart' }); closeSheet(); };
     el.querySelector('#mNew').onclick = () => { store.set('screenRoom', newCode()); store.set('last', { role: 'screen', room: store.get('screenRoom'), at: Date.now() }); location.replace(location.pathname + '?room=' + store.get('screenRoom')); };
     el.querySelector('#mLeave').onclick = () => { store.set('screenRoom', null); leave(); };
@@ -329,18 +325,14 @@ function screenInit(room) {
 }
 function updateSoundBtn() { $('scrSound').classList.toggle('hide', soundOn()); }
 
-let preloaded = false;
 function screenState(s) {
   const was = prev; prev = s; S = s;
-  if (PRELOAD_DUMMY && !s.hasBoard && !preloaded) {
-    preloaded = true;
-    fetch('sample.txt', { cache: 'no-store' }).then(r => r.text()).then(t => { const b = makeBoard(t); if (!b.error) net.send({ t: 'board', board: { cats: b.cats, cells: b.cells } }); }).catch(() => {});
-  }
   updateSoundBtn();
   $('scrSetup').classList.toggle('hide', s.hasBoard);
   $('scrBoard').classList.toggle('hide', !s.hasBoard);
   if (s.players.length && was && !was.players.length) joinShown = false;   // first player is in: just the tiles from now on
-  $('scrJoin').classList.toggle('hide', !(s.hasBoard && (!s.players.length || joinShown)));
+  $('scrJoin').classList.toggle('hide', !(!s.hasBoard || !s.players.length || joinShown));   // up from the start, so the host can join too
+  $('scrWait').classList.toggle('hide', s.hasBoard);
   if (s.board) drawBoard($('scrBoard'), s.board);
   // scores
   const list = s.players.length ? [...s.players].sort((a, b) => b.score - a.score) : [];
@@ -505,8 +497,9 @@ function fixPlayer(pid) {
   });
 }
 $('hostMenu').onclick = () => sheet(`<h3>Host menu</h3>
+  <p><b>Questions</b> (loading new ones resets every score to $0)</p>
   <button class="big" data-load="file">📄 Open a different questions file</button>
-  <button class="big" data-load="sample">Use the dummy questions</button>
+  ${TEST_BUILD ? '<button class="big" data-load="sample">Use the dummy questions</button>' : ''}
   <button class="big" data-load="paste">Paste questions</button>
   <button class="big go" id="mJoin">Show the join code</button>
   <button class="big" id="mRestart">Start over (same questions, scores to $0)</button>

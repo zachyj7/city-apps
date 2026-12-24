@@ -328,3 +328,6 @@ html, body { background: var(--bg); }
 /* every press pushes the buzzer in, whatever state it's in */
 .buzzer.hit { animation: hit .18s ease-out; }
 @keyframes hit { 0% { transform: scale(.93); filter: brightness(1.5); } 100% { transform: scale(1); filter: none; } }
+.notest .testonly { display: none; }
+#scrSetup.waiting { justify-content: center; text-align: center; }
+.sjwait { margin-top: 2vmin; font-size: 3vmin; color: var(--gold); }
