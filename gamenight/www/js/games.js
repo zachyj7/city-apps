@@ -92,7 +92,7 @@ export const isHex = c => typeof c === 'string' && /^#[0-9a-f]{6}$/.test(c);
 export const okColor = c => COLORS.includes(c) || isHex(c);
 
 // The family: everyone picks their own name, and lifetime stats are kept under it (whatever name they play as).
-export const PROFILES = ['Audrey', 'Gabe', 'Josh', 'Matt', 'Nina', 'Shiloh', 'Zach'];
+export const PROFILES = ['Anna', 'Audrey', 'Gabe', 'Josh', 'Matt', 'Nina', 'Shiloh', 'Zach'];
 // Anyone else ("Someone else" on the join screen) types their own name; their games all count under Guest.
 export const GUEST = 'Guest';
 export const STAT_PROFILES = [...PROFILES, GUEST];

@@ -49,7 +49,7 @@
   --t0: #111111;   /* black */
   --t1: #d4001a;   /* red */
   --t2: #2f9be6;   /* baby blue, a little darker so it reads well */
-  --t3: #e05a00;   /* orange */
+  --t3: #e88a00;   /* orange, leaning yellow */
 
   /* rack plastic; each rack overrides these with its owner's chosen color */
   --rk-hi: #ffe14d;
@@ -1232,7 +1232,7 @@ html.dark {
   --t0: #f4f4f4;
   --t1: #ff4d5e;
   --t2: #5cb8ff;
-  --t3: #ff8a33;
+  --t3: #ffb133;
 }
 :where(html.dark) .tile { box-shadow: inset 0 1px 0 rgba(255,255,255,.18), inset 0 0 0 1px rgba(255,255,255,.08), 0 2px 0 var(--tile-side), 0 3px 0 var(--tile-side-dark), 0 5px 7px rgba(0,0,0,.5); }
 :where(html.dark) .tile.sel { background: linear-gradient(#24364f, #1a2a40); box-shadow: 0 3px 0 #0c1626, 0 12px 16px rgba(0,0,0,.55); }
