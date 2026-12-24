@@ -9,8 +9,8 @@ const money = v => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString();
 const params = new URLSearchParams(location.search);
 const DEPLOYED = 'https://dadtrivia.gamenight-video-worker.workers.dev';
 // Test build: the host gets a "Use the dummy questions" button (the 38 in sample.txt).
-// Set TEST_BUILD to false for game night (or open the page with ?test to get it back).
-const TEST_BUILD = true || params.has('test');
+// Off for game night; open the page with ?test to get the button back.
+const TEST_BUILD = false || params.has('test');
 if (!TEST_BUILD) document.documentElement.classList.add('notest');   // hides the dummy-questions buttons
 
 // Where the room server is: the same address when the Worker serves the page (or wrangler dev), else the deployed Worker.

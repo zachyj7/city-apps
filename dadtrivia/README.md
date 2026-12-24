@@ -37,4 +37,4 @@ doesn't have to match the questions), and values rise down each column: $100, $2
   talks to the Worker above.
 - Local: launch config `dadtrivia` (wrangler dev on port 8170). `?p=2` gives a tab its own identity, so one computer can
   be the TV, the host and several players.
-- `TEST_BUILD` in `www/js/app.js` gives the host a "Use the dummy questions" button (the 38 in `www/sample.txt`); set it to `false` for game night.
+- The host's "Use the dummy questions" button (the 38 in `www/sample.txt`) is off; open the page with `?test` to get it back, or set `TEST_BUILD` in `www/js/app.js`.
