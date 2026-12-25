@@ -1,5 +1,6 @@
 // Dummy questions for testing Dad Trivia (38, about the same as the real set).
 // Format: one question per line, no answers (the host knows them). Lines starting with // are ignored.
+// A line starting "Final:" is saved for the final round instead of going on the board.
 // The questions are shuffled onto the board; column headers are random dad things and values rise down each column.
 What was the name of Dad's first dog?
 What color was Dad's first car?
@@ -39,3 +40,4 @@ What sport did Dad play in school?
 What's Dad's favorite snack while watching TV?
 Which famous person does Dad say he looks like?
 What's the best advice Dad ever gave?
+Final: If Dad could only keep one tool in the garage, which one would it be?

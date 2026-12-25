@@ -55,6 +55,7 @@
     <div id="zA" class="za"></div>
     <div id="zBuzz" class="zbuzz"></div>
   </div></div>
+  <div id="scrFinal" class="tvfinal hide"></div>
 </section>
 
 <!-- Host phone -->
@@ -62,15 +63,17 @@
   <header class="hbar"><span class="hcode">Code <b id="hostCode"></b></span><button id="hostMenu" class="tool">☰ Menu</button></header>
   <div id="hostSetup" class="setup">
     <h2>Load the questions</h2>
-    <p>A text file (.txt) or Word document (.docx) with one question per line. You can change them any time from ☰ Menu.</p>
+    <p>A text file (.txt) or Word document (.docx) with one question per line. Start a line with <b>Final:</b> to save that question for the final round. You can change them any time from ☰ Menu.</p>
     <div class="setupBtns">
       <button class="big go" data-load="file">📄 Open a questions file</button>
       <button class="big testonly" data-load="sample">Use the dummy questions</button>
       <button class="big" data-load="paste">Paste questions</button>
     </div>
   </div>
+  <div id="hostFin" class="hfin hide"></div>
   <div id="hostBoardView">
     <p id="hostTip" class="tip">Tap the question the player picks.</p>
+    <button id="hostToFinal" class="big go hide">🏁 Start the final round</button>
     <button id="hostUndo" class="big undo hide">↶ Undo</button>
     <div id="hostBoard" class="board hboard"></div>
     <div id="hostScores" class="hscores"></div>
@@ -99,6 +102,20 @@
 <section id="player" class="page">
   <div id="pScore" class="pscore">$0</div>
   <button id="buzzer" class="buzzer"><span id="buzzTxt">Wait</span></button>
+  <!-- the final round takes the buzzer's place: first a bet, then a pad to write on -->
+  <div id="pBet" class="pbet hide">
+    <h2>Final round: your bet</h2>
+    <div id="fbAmt" class="wamt"></div>
+    <input id="fbSlide" type="range" min="0" step="1" aria-label="Your bet">
+    <div class="adj"><button class="big" data-fb="-100">− 100</button><button class="big" data-fb="100">+ 100</button></div>
+    <div class="adj"><button class="big" data-fb="min">$0</button><button class="big" data-fb="max" id="fbMax"></button></div>
+    <button id="fbGo" class="big go">Lock in my bet</button>
+  </div>
+  <div id="pWrite" class="pwrite hide">
+    <div class="pwbar"><span id="pwMsg">Write your answer</span><b id="pwClock"></b></div>
+    <canvas id="pad"></canvas>
+    <div class="adj" id="pwTools"><button class="big" id="pwUndo">↶ Undo</button><button class="big" id="pwClear">Clear</button><button class="big go" id="pwDone">Done</button></div>
+  </div>
 </section>
 
 <!-- Menus and dialogs -->

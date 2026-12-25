@@ -6,6 +6,7 @@
 // Every question goes on the board, shuffled, in a grid sized to the number of questions (any number up to MAX_CELLS)
 // so it keeps the TV's wide shape. Each column gets a random funny header about dads (it doesn't have to match the
 // questions), and the dollar values rise down every column: $100 on the top row, $200 on the next, and so on.
+// A line starting "Final:" is kept off the board: it's the question for the final round.
 // Lines starting with # (old category lines) and // are ignored.
 
 export const STEP = 100;
@@ -25,24 +26,26 @@ export const DAD_HEADERS = [
 ];
 
 export function parseQuestions(text) {
-  const qs = [], skipped = [];
+  const qs = [], skipped = []; let final = '';
   String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).forEach((raw, i) => {
     const line = raw.trim();
     if (!line || line.startsWith('//')) return;
     const bar = line.indexOf('|');
     if (bar < 0 && /^#/.test(line)) return;   // old-style category line: headers are random dad things now
     const q = (bar < 0 ? line : line.slice(0, bar)).trim(), a = bar < 0 ? '' : line.slice(bar + 1).replace(/\|/g, ' ').trim();
+    const fin = q.match(/^final(?: question| round)?\s*:\s*(.+)$/i);
+    if (fin) { final = fin[1]; return; }
     if (!q) { skipped.push(i + 1); return; }
     qs.push({ q, a });
   });
-  return { qs, skipped };
+  return { qs, skipped, final };
 }
 
 const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
 // Returns { cats (one header per column), cells:[{c, r, q, a, v}] } or { error }.
 export function makeBoard(text) {
-  const { qs, skipped } = parseQuestions(text);
+  const { qs, skipped, final } = parseQuestions(text);
   if (!qs.length) return { error: 'No questions found. Put one question on each line.' };
   const list = shuffle(qs.slice(0, MAX_CELLS)), n = list.length;
   const R = Math.max(1, Math.round(Math.sqrt(n / SHAPE)));   // rows to aim for
@@ -54,5 +57,5 @@ export function makeBoard(text) {
   });
   const heads = shuffle(DAD_HEADERS.slice());
   const cats = Array.from({ length: cols }, (_, i) => heads[i % heads.length] + (i >= heads.length ? ' ' + (Math.floor(i / heads.length) + 1) : ''));
-  return { cats, cells, skipped, dropped: qs.length - n };
+  return { cats, cells, final, skipped, dropped: qs.length - n };
 }

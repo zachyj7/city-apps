@@ -12,6 +12,10 @@ A quiz-board game about Dad, played in one room. Each device picks a role when i
   Buzzers stay open after the first buzz, so the TV lists everyone in order.
 - **Daily Double** – one random tile. No buzzing: the host taps who picked it, sets the bet ($5 up to their score, or up to
   the board's top value if that's more), and taps Right (+bet) or Wrong (−bet).
+- **Final round** – the host starts it (a big button once the board is played out, or any time from ☰ Menu) and gives the
+  question. Everyone bets in secret on their phone ($0 up to their score, or the board's top value if that's more), then
+  has 60 seconds to handwrite an answer (`www/js/ink.js`). The host shows the answers on the TV one at a time, lowest score
+  first, taps Right or Wrong, and the TV ends on the winner. The page hides it if the room server is too old to run it.
 
 A small **‹** in the top-left corner of every role switches the device between TV, Host and Player in the same game:
 hold it for about a second (a quick tap only shows "Hold to switch role"), then pick.
@@ -28,6 +32,8 @@ A text file (.txt) or a Word document (.docx, read in the browser by `www/js/rea
 lines) are ignored; a line written `Question | Answer` still loads, but the answer is dropped and never shown. The questions are shuffled onto a board sized to however
 many there are (up to 200). Each column gets a random funny header about dads (`DAD_HEADERS` in `www/js/board.js`; it
 doesn't have to match the questions), and values rise down each column: $100, $200, $300… See `www/sample.txt`.
+
+A line starting `Final:` stays off the board and is filled in as the final round's question (the host can change it).
 
 ## Running it
 

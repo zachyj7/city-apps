@@ -66,8 +66,39 @@ export const sounds = {
   right() { [523, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.09, 0.45, { type: 'triangle', vol: 0.4 })); },
   wrong() { tone(150, 0, 0.6, { type: 'sawtooth', vol: 0.35 }); tone(110, 0, 0.6, { type: 'square', vol: 0.2 }); },
   nobody() { [392, 330, 262].forEach((f, i) => tone(f, i * 0.18, 0.4, { type: 'triangle', vol: 0.35 })); },
-  dd() { [392, 523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.11, 0.5, { type: 'square', vol: 0.22 })); tone(98, 0, 1.2, { type: 'sawtooth', vol: 0.2 }); },
+  // Daily Double: a volley of laser zaps (pew pew pew…), each one diving from high to low, then a rising flourish
+  dd() {
+    for (let i = 0; i < 10; i++) {
+      const at = i * 0.115, hi = i % 2 ? 1900 : 2600;
+      tone(hi, at, 0.15, { type: 'sawtooth', to: 170, vol: 0.3, attack: 0.003 });
+      tone(hi * 1.5, at, 0.1, { type: 'square', to: 300, vol: 0.1, attack: 0.003 });
+    }
+    [523, 784, 1046, 1568].forEach((f, i) => tone(f, 1.25 + i * 0.07, 0.7, { type: 'triangle', vol: 0.3 }));
+  },
+  final() { [[196, 0], [196, 0.18], [262, 0.36], [392, 0.72]].forEach(([f, t]) => { tone(f, t, 0.6, { type: 'sawtooth', vol: 0.18 }); tone(f * 2, t, 0.6, { type: 'triangle', vol: 0.3 }); }); },
+  win() { [523, 523, 523, 698, 880, 784, 880, 1046].forEach((f, i) => { const t = [0, .14, .28, .42, .7, .98, 1.12, 1.26][i]; tone(f, t, i === 7 ? 1.4 : 0.4, { type: 'triangle', vol: 0.4 }); tone(f / 2, t, i === 7 ? 1.4 : 0.4, { type: 'sawtooth', vol: 0.12 }); }); },
   beep() { buzzer(); },
   join() { tone(660, 0, 0.1, { vol: 0.25 }); tone(990, 0.08, 0.15, { vol: 0.25 }); },
 };
 export const play = name => { try { sounds[name] && sounds[name](); } catch (e) { /* no audio */ } };
+
+// Music while everyone writes in the final round: a tiptoeing plucked tune of our own over a ticking clock, faster at the
+// end. finalMusic(seconds left) starts it (or leaves it playing); finalMusic(0) stops it.
+let music = null;
+const TUNE = [57, 64, 60, 64, 55, 62, 59, 62, 53, 60, 57, 60, 52, 59, 56, 62], BASS = [33, 31, 29, 28];
+export function finalMusic(left) {
+  if (!left) { if (music) { clearInterval(music.t); music = null; } return; }
+  if (music) { music.end = performance.now() + left * 1000; return; }
+  const hz = n => 440 * 2 ** ((n - 69) / 12);
+  music = { end: performance.now() + left * 1000, i: 0, next: 0 };
+  music.t = setInterval(() => {
+    const now = performance.now(), rest = music.end - now;
+    if (rest <= 0) return finalMusic(0);
+    if (now < music.next || !soundOn()) return;
+    const i = music.i++, step = rest < 10000 ? 200 : 300;
+    music.next = Math.max(now - 60, music.next) + step;
+    tone(hz(TUNE[i % 16] + (i % 64 >= 32 ? 12 : 0)), 0, 0.32, { type: 'triangle', vol: 0.26 });
+    if (i % 4 === 0) tone(hz(BASS[(i >> 2) % 4] + 12), 0, 0.5, { type: 'triangle', vol: 0.3 });
+    if (i % 2 === 0) tone(i % 4 ? 1500 : 2000, 0, 0.03, { type: 'square', vol: 0.05, attack: 0.002 });
+  }, 25);
+}

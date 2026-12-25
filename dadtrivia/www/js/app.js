@@ -2,7 +2,8 @@
 // questions and says right or wrong, and each Player's phone is a buzzer. They all talk to one room on Cloudflare.
 import { makeBoard } from './board.js';
 import { readQuestionsFile } from './readfile.js';
-import { audio, play, soundOn } from './sound.js';
+import { audio, play, soundOn, finalMusic } from './sound.js';
+import { makePad, inkSvg, inkEmpty } from './ink.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -63,6 +64,8 @@ const net = {
         const l = store.get('last'); if (l && Date.now() - l.at > 60000) store.set('last', { ...l, at: Date.now() });
         return this.onstate && this.onstate(m);
       }
+      if (m.t === 'ink') { inks[m.pid] = m.d; return S && this.onstate && this.onstate(S); }
+      if (m.t === 'mine') return finalMine(m);
       if (m.t === 'error') return alertSheet(m.msg);
       if (m.t === 'removed') { this.room = null; store.set('last', null); return alertSheet('The host took you out of this game.', () => location.replace(location.pathname)); }
       if (m.t === 'full') { this.room = null; store.set('last', null); return alertSheet('This game already has 6 players.', () => location.replace(location.pathname)); }
@@ -216,7 +219,7 @@ function leave() { store.set('last', null); net.room = null; net.ws && (net.ws.o
 function sendBoard(text, done) {
   const b = makeBoard(text);
   if (b.error) return alertSheet(b.error);
-  const go = () => { net.send({ t: 'board', board: { cats: b.cats, cells: b.cells } }); closeSheet(); done && done(); };
+  const go = () => { net.send({ t: 'board', board: { cats: b.cats, cells: b.cells, final: b.final } }); closeSheet(); done && done(); };
   const notes = [];
   if (b.skipped.length) notes.push(`${b.skipped.length} line(s) had nothing before the | and were skipped (line ${b.skipped.slice(0, 5).join(', ')}${b.skipped.length > 5 ? '…' : ''}).`);
   if (b.dropped) notes.push(`${b.dropped} question(s) didn't fit on the board.`);
@@ -341,6 +344,8 @@ function screenState(s) {
     : '';
   if (was && s.players.length > was.players.length) play('join');
 
+  screenFinal(s, was);
+
   // question zoom
   const cellId = s.phase === 'q' ? s.cur.cell : s.phase === 'ans' && s.last ? s.last.cell : null;
   if (cellId != null && zoomCell !== cellId) zoomOpen(cellId, s);
@@ -410,9 +415,11 @@ function hostState(s) {
   S = s;
   $('hostSetup').classList.toggle('hide', s.hasBoard);
   const inQ = s.phase === 'q' && s.cur;
-  $('hostBoardView').classList.toggle('hide', !s.hasBoard || inQ);
+  const fin = s.phase === 'final' && s.fin;
+  hostFinal(s);
+  $('hostBoardView').classList.toggle('hide', !s.hasBoard || inQ || !!fin);
   $('hostQ').classList.toggle('on', !!inQ);
-  if (s.board && !inQ) drawBoard($('hostBoard'), s.board, { onTap: id => net.send({ t: 'pick', cell: id }) });
+  if (s.board && !inQ && !fin) drawBoard($('hostBoard'), s.board, { onTap: id => net.send({ t: 'pick', cell: id }) });
   const tip = $('hostTip');
   if (s.phase === 'ans' && s.last) {
     const p = pById(s.last.pid);
@@ -423,6 +430,9 @@ function hostState(s) {
   $('hostScores').innerHTML = [...s.players].sort((a, b) => b.score - a.score).map(p =>
     `<button class="hscore${p.on ? '' : ' off'}${p.score < 0 ? ' neg' : ''}" data-pid="${p.id}"><span class="dot" style="background:${p.color}"></span><span class="nm">${esc(p.name)}</span><span class="pts">${money(p.score)}</span></button>`).join('');
   $('hostScores').querySelectorAll('[data-pid]').forEach(b => b.onclick = () => fixPlayer(b.dataset.pid));
+  // the board is played out: the final round is the next thing to tap
+  const over = !!(s.canFinal && s.players.length && s.board && s.board.cells.every(c => c.done));
+  $('hostToFinal').classList.toggle('hide', !over); tip.classList.toggle('hide', over);
   $('hostUndo').classList.toggle('hide', !s.undo);
   if (s.undo) $('hostUndo').textContent = `↶ Undo: ${s.undo}`;
   if (!inQ) return;
@@ -474,11 +484,13 @@ $('wGo').onclick = () => net.send({ t: 'ddwager', wager: wager.amt });
 $('hqRight').onclick = () => net.send({ t: 'ddjudge', ok: true });
 $('hqWrong').onclick = () => net.send({ t: 'ddjudge', ok: false });
 $('hqBack').onclick = () => net.send({ t: 'putback' });
-$('hostUndo').onclick = () => sheet(`<h3>Take back ${esc(S.undo)}?</h3><p>Everything goes back to how it was just before.</p>
+$('hostUndo').onclick = askUndo;
+$('hostToFinal').onclick = startFinal;
+function askUndo() { sheet(`<h3>Take back ${esc(S.undo)}?</h3><p>Everything goes back to how it was just before.</p>
   <button class="big go" id="uYes">↶ Yes, undo it</button><button class="big" id="uNo">No, keep it</button>`, el => {
   el.querySelector('#uYes').onclick = () => { net.send({ t: 'undo' }); closeSheet(); };
   el.querySelector('#uNo').onclick = closeSheet;
-});
+}); }
 function fixPlayer(pid) {
   const p = pById(pid); if (!p) return;
   const steps = [100, 200, 500];
@@ -501,6 +513,7 @@ $('hostMenu').onclick = () => sheet(`<h3>Host menu</h3>
   ${TEST_BUILD ? '<button class="big" data-load="sample">Use the dummy questions</button>' : ''}
   <button class="big" data-load="paste">Paste questions</button>
   <button class="big go" id="mJoin">Show the join code</button>
+  ${S && S.canFinal && S.hasBoard && S.phase !== 'final' ? '<button class="big" id="mFinal">🏁 Start the final round</button>' : ''}
   <button class="big" id="mRestart">Start over (same questions, scores to $0)</button>
   <p>Tap a player's name under the board to fix their score.</p>
   <button class="big" id="mLeave">Leave (choose a different role)</button>
@@ -513,6 +526,7 @@ $('hostMenu').onclick = () => sheet(`<h3>Host menu</h3>
   el.querySelector('#mLeave').onclick = leave;
   el.querySelector('#mClose').onclick = closeSheet;
   el.querySelector('#mJoin').onclick = showJoin;
+  if (el.querySelector('#mFinal')) el.querySelector('#mFinal').onclick = startFinal;
 });
 // the code (and a QR code) so more players can join from their phones
 function showJoin() {
@@ -566,6 +580,7 @@ function playerState(s) {
   const p = pById(cid);
   if (p) { $('pScore').textContent = money(p.score); $('pScore').style.color = p.score < 0 ? '#ff8a8a' : ''; }
   clearTimeout(openTimer);
+  if (playerFinal(s)) return;
   if (s.phase === 'q' && s.cur && s.cur.dd) {
     const dd = s.cur.dd, p = pById(dd.pid);
     if (dd.pid === cid) return setBuzzer('first', 'Daily Double!');
@@ -592,6 +607,186 @@ function playerState(s) {
   }
   setBuzzer('out', 'Wait', s.hasBoard ? 'Waiting for the next question' : 'Waiting for the game to start');
 }
+
+// ---------- the final round ----------
+// Everyone bets on their phone, then handwrites an answer while the clock runs; the Host shows the answers on the TV one
+// at a time, lowest score first, and says who was right.
+const inks = {};   // handwriting shown so far, by player (TV and Host)
+let inksOf = null;
+function freshInks(f) { if (f && f.stage === 'bet' && inksOf !== f.id) { inksOf = f.id; for (const k of Object.keys(inks)) delete inks[k]; } }
+const finLeft = f => Math.max(0, Math.ceil((f.endAt - net.now()) / 1000));
+const finP = f => pById(f.order && f.order[f.at]);
+const byScore = s => [...s.players].sort((a, b) => b.score - a.score);
+setInterval(() => {
+  const f = S && S.phase === 'final' && S.fin; if (!f || f.stage !== 'write') return;
+  document.querySelectorAll('.finclock').forEach(e => { e.textContent = finLeft(f); e.classList.toggle('low', finLeft(f) <= 10); });
+  if (role === 'player') playerFinal(S);
+}, 250);
+
+// TV
+let finKey = '';
+function screenFinal(s, was) {
+  const f = s.phase === 'final' && s.fin, el = $('scrFinal');
+  el.classList.toggle('hide', !f); freshInks(f);
+  if (!f) { finKey = ''; finalMusic(0); return; }
+  $('scrJoin').classList.add('hide');
+  const left = f.stage === 'write' ? f.endAt - net.now() : 0;
+  finalMusic(left > 500 ? left / 1000 : 0);
+  const p = finP(f), res = p && f.res[p.id], ready = f.stage === 'bet' ? f.bet : f.sent;
+  // the ink gets there on its own, just before the state that shows it
+  const key = [f.stage, f.at, f.shown, !!res, f.shown && p && inks[p.id] === undefined].join();
+  if (key !== finKey) {
+    const first = !finKey, before = finKey; finKey = key;
+    if (f.stage === 'bet') {
+      el.innerHTML = '<div class="zdd">Final Round!</div><p class="ftip">Place your bets on your phones</p><div class="fcards"></div>';
+      if (was || !first) play('final');
+    } else if (f.stage === 'write') {
+      el.innerHTML = `<div class="finclock"></div><div class="zq">${esc(f.q)}</div><p class="ftip">Write your answer on your phone</p><div class="fcards"></div>`;
+      el.querySelector('.finclock').textContent = finLeft(f);
+    } else if (f.stage === 'reveal' && p) {
+      const ink = inks[p.id];
+      el.innerHTML = `<div class="fq">${esc(f.q)}</div><div class="fname" style="background:${p.color}">${esc(p.name)}</div>
+        <div class="fpaper">${!f.shown ? '<span class="fwait">?</span>' : inkEmpty(ink) ? '<span class="fwait none">No answer</span>' : inkSvg(ink, res ? 0 : 2)}</div>
+        <div class="fres">${res ? `<span class="pill ${res.ok ? 'good' : 'bad'}">${res.ok ? '✓ +' : '✗ −'}${money(res.bet)}</span><span class="ftot">${money(p.score)}</span>` : ''}</div>`;
+      if (res && !first) { play(res.ok ? 'right' : 'wrong'); } else if (f.shown && !before.startsWith('reveal,' + f.at + ',true')) play('open');
+      else if (!f.shown && before.startsWith('write')) play('buzz');
+    } else {
+      const list = byScore(s), top = list.length ? list[0].score : 0, win = list.filter(x => x.score === top);
+      el.innerHTML = `<div class="ftrophy">🏆</div><div class="zdd">${win.length > 1 ? "It's a tie!" : `${esc(win[0] ? win[0].name : 'Nobody')} wins!`}</div>
+        <div class="fcards done">${list.map(x => `<div class="fcard${x.score === top ? ' win' : ''}"><b><span class="dot" style="background:${x.color}"></span>${esc(x.name)}</b><div class="mini">${inkSvg(inks[x.id])}</div><span class="pts">${money(x.score)}</span></div>`).join('')}</div>`;
+      if (!first) play('win');
+    }
+  }
+  if (f.stage === 'bet' || f.stage === 'write') {
+    el.querySelector('.fcards').innerHTML = byScore(s).map(x => { const ok = ready.includes(x.id);
+      return `<div class="fcard${ok ? ' ok' : ''}"><b><span class="dot" style="background:${x.color}"></span>${esc(x.name)}</b><span class="pts">${money(x.score)}</span><small>${ok ? (f.stage === 'bet' ? '✓ Bet is in' : '✓ Done') : (f.stage === 'bet' ? 'Betting…' : 'Writing…')}</small></div>`; }).join('');
+    if (was && was.fin && was.fin.stage === f.stage && ready.length > (f.stage === 'bet' ? was.fin.bet : was.fin.sent).length) play('live');
+  }
+}
+
+// Host
+function startFinal() {
+  if (!S.players.length) return alertSheet('Players need to join on their phones first.');
+  const left = S.board.cells.filter(c => !c.done).length;
+  sheet(`<h3>🏁 The final round</h3>
+    <p>Everyone bets, then writes an answer on their phone. Type the question here. It stays hidden until the bets are in.</p>
+    ${left ? `<p><b>${left} question${left > 1 ? 's are' : ' is'} still on the board.</b> You can come back to ${left > 1 ? 'them' : 'it'} after.</p>` : ''}
+    <textarea id="finQ" class="finq" maxlength="600" placeholder="The final question"></textarea>
+    <button class="big go" id="finGo">Start the final round</button><button class="big" id="finNo">Not yet</button>`, el => {
+    el.querySelector('#finQ').value = S.finalQ || '';
+    el.querySelector('#finGo').onclick = () => { const q = el.querySelector('#finQ').value.trim(); if (!q) return el.querySelector('#finQ').focus(); net.send({ t: 'finstart', q }); closeSheet(); };
+    el.querySelector('#finNo').onclick = closeSheet;
+  });
+}
+let hostFinHtml = '';
+function hostFinal(s) {
+  const f = s.phase === 'final' && s.fin, el = $('hostFin');
+  el.classList.toggle('hide', !f); freshInks(f);
+  if (!f) { hostFinHtml = ''; return; }
+  const p = finP(f), res = p && f.res[p.id], judged = Object.keys(f.res).length;
+  const chips = ids => `<div class="hchips">${s.players.map(x => `<span class="hchip${ids.includes(x.id) ? ' ok' : ''}"><span class="dot" style="background:${x.color}"></span>${esc(x.name)} ${ids.includes(x.id) ? '✓' : '…'}</span>`).join('')}</div>`;
+  let h = `<div class="hqcat">🏁 Final round</div><div class="hqq">${esc(f.q)}</div>`;
+  if (f.stage === 'bet') {
+    const no = s.players.filter(x => !f.bet.includes(x.id));
+    h += `<p class="tip">${no.length ? 'Everyone is betting on their phone.' : 'All the bets are in!'}</p>${chips(f.bet)}
+      <button class="big ${no.length ? '' : 'go'}" data-f="finask">Show the question and start the clock</button>
+      ${no.length ? `<p class="hnote">No bet yet: ${esc(no.map(x => x.name).join(', '))}. They'd play for $0.</p>` : ''}
+      <button class="mid ghostbtn" data-f="cancel">Go back to the board</button>`;
+  } else if (f.stage === 'write') {
+    h += `<div class="finclock">${finLeft(f)}</div><p class="tip">Read it out loud. They're writing.</p>${chips(f.sent)}
+      <button class="big" data-f="fintime">Time's up now</button><button class="mid ghostbtn" data-f="cancel">Go back to the board</button>`;
+  } else if (f.stage === 'reveal' && p) {
+    const nx = pById(f.order[f.at + 1]);
+    if (!f.shown) h += `<button class="big go huge" data-f="finshow">Show ${esc(p.name)}'s answer</button>`;
+    else {
+      h += `<p class="tip">${esc(p.name)} wrote:</p><div class="fpaper">${inkEmpty(inks[p.id]) ? '<span class="fwait none">No answer</span>' : inkSvg(inks[p.id])}</div>`;
+      h += res ? `<p class="tip ans">${res.ok ? '✓ +' : '✗ −'}${money(res.bet)}. ${esc(p.name)} has ${money(p.score)}.</p><button class="big go huge" data-f="finnext">${nx ? `Next: ${esc(nx.name)}` : '🏆 Show the winner'}</button>`
+        : `<div class="judge"><button class="right" data-f="right">✓<span>Right</span></button><button class="wrong" data-f="wrong">✗<span>Wrong</span></button></div>`;
+    }
+  } else {
+    h += `<p class="tip">That's the game!</p><div class="hscores">${byScore(s).map(x => `<div class="hscore"><span class="dot" style="background:${x.color}"></span><span class="nm">${esc(x.name)}</span><span class="pts">${money(x.score)}</span></div>`).join('')}</div>
+      <button class="big" data-f="finexit">Back to the board</button>`;
+  }
+  if (judged && s.undo) h += `<button class="big undo" data-f="undo">↶ Undo: ${esc(s.undo)}</button>`;
+  if (h === hostFinHtml) return;   // nothing changed: leave the buttons alone under her finger
+  hostFinHtml = h; el.innerHTML = h;
+  el.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
+    const t = b.dataset.f, pid = p && p.id;
+    if (t === 'undo') return askUndo();
+    if (t === 'right' || t === 'wrong') return net.send({ t: 'finjudge', pid, ok: t === 'right' });
+    if (t === 'cancel') return sheet(`<h3>Leave the final round?</h3><p>The bets and answers are thrown away. Scores stay as they are.</p><button class="big go" id="cNo">Keep going</button><button class="big" id="cYes">Go back to the board</button>`, e2 => {
+      e2.querySelector('#cYes').onclick = () => { net.send({ t: 'finexit' }); closeSheet(); }; e2.querySelector('#cNo').onclick = closeSheet; });
+    net.send({ t, pid });
+  });
+}
+
+// Player: a bet, then the writing pad
+const mine = { id: null, bet: null, editing: false, amt: 0, done: false };
+let pad = null, inkT = null, inkAt = 0;
+function finalMine(m, quiet) {
+  if (m.id !== mine.id) {   // a new final round, or this page was reloaded in the middle of one
+    Object.assign(mine, { id: m.id, amt: 0, done: false });
+    getPad().set(m.d);
+  }
+  mine.bet = m.bet; mine.editing = false;
+  if (m.bet != null) mine.amt = m.bet;
+  if (S && !quiet) playerState(S);
+}
+function getPad() { return pad || (pad = makePad($('pad'), () => { mine.done = false; sendInk(); if (S) playerFinal(S); })); }
+// send the ink as it's written (at most twice a second), so it's all there when time runs out
+function sendInk(now) {
+  clearTimeout(inkT);
+  const wait = now ? 0 : Math.max(0, inkAt + 500 - Date.now());
+  const go = () => { inkAt = Date.now(); if (!net.send({ t: 'finink', id: mine.id, d: pad.ink, done: mine.done })) inkT = setTimeout(go, 500); };
+  if (wait) inkT = setTimeout(go, wait); else go();
+}
+const betMax = s => { const p = pById(cid); return Math.max(p ? p.score : 0, s.ddMax || 0); };
+function drawBet() {
+  const max = betMax(S);
+  mine.amt = Math.max(0, Math.min(max, mine.amt));
+  $('fbAmt').textContent = money(mine.amt); $('fbMax').textContent = `All: ${money(max)}`;
+  $('fbSlide').max = max; $('fbSlide').value = mine.amt;
+}
+$('fbSlide').oninput = () => { const v = +$('fbSlide').value, max = betMax(S); mine.amt = v >= max ? max : Math.round(v / 100) * 100; $('fbAmt').textContent = money(mine.amt); };
+document.querySelectorAll('[data-fb]').forEach(b => b.onclick = () => {
+  const w = b.dataset.fb, max = betMax(S);
+  mine.amt = w === 'min' ? 0 : w === 'max' ? max : Math.round((mine.amt + +w) / 100) * 100;
+  drawBet();
+});
+$('fbGo').onclick = () => { if (!net.send({ t: 'finbet', bet: mine.amt })) net.wake(); };
+$('pwUndo').onclick = () => getPad().undo();
+$('pwClear').onclick = () => getPad().clear();
+$('pwDone').onclick = () => { mine.done = !mine.done; sendInk(true); playerFinal(S); };
+let wasWriting = false;
+// true when the final round has the phone's screen (or says what the buzzer shows)
+function playerFinal(s) {
+  if (s.fin && s.fin.id !== mine.id) finalMine({ id: s.fin.id, bet: null, d: null }, true);   // a new final round
+  const f = s.phase === 'final' && s.fin, left = f && f.stage === 'write' ? f.endAt - net.now() : 0;
+  const betting = !!f && f.stage === 'bet' && (mine.bet == null || mine.editing), writing = !!f && f.stage === 'write' && left > 0;
+  const betWas = $('pBet').classList.contains('hide');
+  $('pBet').classList.toggle('hide', !betting); $('pWrite').classList.toggle('hide', !writing); $('buzzer').classList.toggle('hide', betting || writing);
+  if (betting && (betWas || +$('fbSlide').max !== betMax(s))) drawBet();
+  if (writing) {
+    getPad();
+    if (!wasWriting) { pad.fit(); mine.done = f.sent.includes(cid); }
+    pad.lock(mine.done);
+    $('pad').classList.toggle('sent', mine.done);
+    $('pwMsg').textContent = mine.done ? 'Your answer is in!' : 'Write your answer';
+    $('pwDone').textContent = mine.done ? 'Change it' : 'Done';
+    $('pwUndo').classList.toggle('hide', mine.done); $('pwClear').classList.toggle('hide', mine.done);
+    $('pwClock').textContent = Math.ceil(left / 1000); $('pwClock').classList.toggle('low', left < 10000);
+  } else if (wasWriting && pad) { pad.lock(true); if (f) sendInk(true); }   // time: send whatever is on the pad
+  wasWriting = writing;
+  if (!f) return false;
+  if (betting || writing) return true;
+  if (f.stage === 'bet') setBuzzer('ready bet', `Bet: ${money(mine.bet)}`);
+  else if (f.stage === 'write') setBuzzer('out', "Time's up!");
+  else if (f.stage === 'done') { const top = Math.max(...s.players.map(p => p.score)), p = pById(cid); setBuzzer(p && p.score === top ? 'first' : 'out', p && p.score === top ? 'You win! 🏆' : 'Good game!'); }
+  else { const r = f.res[cid]; setBuzzer(r ? (r.ok ? 'first' : 'out') : 'ready', r ? `${r.ok ? '+' : '−'}${money(r.bet)}` : 'Look at the TV'); }
+  return true;
+}
+// tapping "Bet: $500" goes back to change it, until the question is up
+$('buzzer').addEventListener('click', () => { if (S && S.phase === 'final' && S.fin.stage === 'bet' && mine.bet != null) { mine.editing = true; playerFinal(S); } });
 
 // ---------- start up: come back to the same role after a reload ----------
 const last = store.get('last');
