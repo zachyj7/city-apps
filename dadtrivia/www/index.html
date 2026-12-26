@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#040899">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Dad Trivia</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- Pick a role -->
+<section id="home" class="page">
+  <h1 class="logo">Dad <span>Trivia</span></h1>
+  <p class="sub">What is this device?</p>
+  <div class="roles">
+    <button class="role" data-role="screen"><b>📺</b><span>TV Screen</span><small>Shows the board</small></button>
+    <button class="role" data-role="host"><b>🎤</b><span>Host</span><small>Reads the questions</small></button>
+    <button class="role" data-role="player"><b>🔔</b><span>Player</span><small>Gets a buzzer</small></button>
+  </div>
+</section>
+
+<!-- Code (and name) for Host and Player -->
+<section id="join" class="page">
+  <button class="back" data-go="home">‹ Back</button>
+  <h2 id="joinTitle">Join the game</h2>
+  <label>Game code from the TV
+    <input id="codeIn" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="ABCD">
+  </label>
+  <label id="nameRow">Your name
+    <input id="nameIn" maxlength="20" autocomplete="nickname" placeholder="Name">
+  </label>
+  <button id="joinGo" class="big go">Join</button>
+  <p id="joinErr" class="err"></p>
+</section>
+
+<!-- TV -->
+<section id="screen" class="page">
+  <!-- the TV shows only the tiles; the join code shows until the first player joins, the menu opens on a double-click -->
+  <div id="scrJoin" class="scrjoin hide"><div class="sjin">
+    <div id="scrQr" class="qr"></div>
+    <div class="sjtxt">Host and players: scan this with your phone<br>or go to <b id="scrUrl"></b><br>Code <b id="scrCode" class="code"></b><div id="scrWait" class="sjwait">Waiting for the host to load the questions…</div></div>
+  </div></div>
+  <button id="scrSound" class="soundhint hide">🔊 Click anywhere to turn on sound</button>
+  <div id="scrSetup" class="setup waiting">
+    <h2>Waiting for the host</h2>
+    <p>The host loads the questions from their phone or iPad. The board shows up here as soon as they do.</p>
+  </div>
+  <div id="scrBoard" class="board"></div>
+  <aside id="scrScores" class="scores"></aside>
+  <div id="zoom" class="zoom hide"><div class="zin">
+    <div id="zCat" class="zcat"></div>
+    <div id="zQ" class="zq"></div>
+    <div id="zA" class="za"></div>
+    <div id="zBuzz" class="zbuzz"></div>
+  </div></div>
+  <div id="scrFinal" class="tvfinal hide"></div>
+</section>
+
+<!-- Host phone -->
+<section id="host" class="page">
+  <header class="hbar"><span class="hcode">Code <b id="hostCode"></b></span><button id="hostMenu" class="tool">☰ Menu</button></header>
+  <div id="hostSetup" class="setup">
+    <h2>Load the questions</h2>
+    <p>A text file (.txt) or Word document (.docx) with one question per line. Start a line with <b>Final:</b> to save that question for the final round. You can change them any time from ☰ Menu.</p>
+    <div class="setupBtns">
+      <button class="big go" data-load="file">📄 Open a questions file</button>
+      <button class="big testonly" data-load="sample">Use the dummy questions</button>
+      <button class="big" data-load="paste">Paste questions</button>
+    </div>
+  </div>
+  <div id="hostFin" class="hfin hide"></div>
+  <div id="hostBoardView">
+    <p id="hostTip" class="tip">Tap the question the player picks.</p>
+    <button id="hostToFinal" class="big go hide">🏁 Start the final round</button>
+    <button id="hostUndo" class="big undo hide">↶ Undo</button>
+    <div id="hostBoard" class="board hboard"></div>
+    <div id="hostScores" class="hscores"></div>
+  </div>
+  <div id="hostQ" class="hq">
+    <div id="hqCat" class="hqcat"></div>
+    <div id="hqQ" class="hqq"></div>
+    <p id="hqAsk" class="tip">Who got it right?</p>
+    <div id="hqPlayers" class="hqplayers"></div>
+    <div id="hqWager" class="wager hide">
+      <div id="wAmt" class="wamt"></div>
+      <div class="adj"><button class="big" data-w="-100">− 100</button><button class="big" data-w="100">+ 100</button></div>
+      <div class="adj"><button class="big" data-w="min">$5</button><button class="big" data-w="max" id="wMax"></button></div>
+      <button id="wGo" class="big go">Show the question</button>
+    </div>
+    <div id="hqJudge" class="judge hide">
+      <button id="hqRight" class="right">✓<span>Right</span></button>
+      <button id="hqWrong" class="wrong">✗<span>Wrong</span></button>
+    </div>
+    <button id="hqNobody" class="big nobody">Nobody got it</button>
+    <button id="hqBack" class="mid ghostbtn">Oops, put this question back</button>
+  </div>
+</section>
+
+<!-- Player phone -->
+<section id="player" class="page">
+  <div id="pScore" class="pscore">$0</div>
+  <button id="buzzer" class="buzzer"><span id="buzzTxt">Wait</span></button>
+  <!-- the final round takes the buzzer's place: first a bet, then a pad to write on -->
+  <div id="pBet" class="pbet hide">
+    <h2>Final round: your bet</h2>
+    <div id="fbAmt" class="wamt"></div>
+    <input id="fbSlide" type="range" min="0" step="1" aria-label="Your bet">
+    <div class="adj"><button class="big" data-fb="-100">− 100</button><button class="big" data-fb="100">+ 100</button></div>
+    <div class="adj"><button class="big" data-fb="min">$0</button><button class="big" data-fb="max" id="fbMax"></button></div>
+    <button id="fbGo" class="big go">Lock in my bet</button>
+  </div>
+  <div id="pWrite" class="pwrite hide">
+    <div class="pwbar"><span id="pwMsg">Write your answer</span><b id="pwClock"></b></div>
+    <canvas id="pad"></canvas>
+    <div class="adj" id="pwTools"><button class="big" id="pwUndo">↶ Undo</button><button class="big" id="pwClear">Clear</button><button class="big go" id="pwDone">Done</button></div>
+  </div>
+</section>
+
+<!-- Menus and dialogs -->
+<div id="sheet" class="sheet hide"><div class="sheetIn" id="sheetIn"></div></div>
+<div id="conn" class="conn hide">Reconnecting…</div>
+<button id="backBtn" class="backbtn hide" aria-label="Switch role (hold)"><span>‹</span></button>
+<div id="backHint" class="backhint hide">Hold to switch role</div>
+<input id="fileIn" type="file" accept=".txt,.docx,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
