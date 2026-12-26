@@ -28,12 +28,19 @@ their seat with scores kept (a heartbeat replaces a connection that died quietly
 Only the host loads questions: on first joining, and any time after from ☰ Menu (new questions reset the scores). The TV
 just shows the join code and waits for the host, then shows the board.
 
-A text file (.txt) or a Word document (.docx, read in the browser by `www/js/readfile.js`), one question per line, no answers (the host knows them). Lines starting with `//` (and old `# Category`
-lines) are ignored; a line written `Question | Answer` still loads, but the answer is dropped and never shown. The questions are shuffled onto a board sized to however
-many there are (up to 200). Each column gets a random funny header about dads (`DAD_HEADERS` in `www/js/board.js`; it
-doesn't have to match the questions), and values rise down each column: $100, $200, $300… See `www/sample.txt`.
+A text file (.txt) or a Word document (.docx, read in the browser by `www/js/readfile.js`), one question per line, no answers
+(the host knows them). The format is described at the top of `www/js/board.js`:
 
-A line starting `Final:` stays off the board and is filled in as the final round's question (the host can change it).
+- Lines in capitals (or starting with `#`) are categories. Each gets its own column, or a few under one header if it's long.
+  With no categories, the questions are shuffled and every column gets a random funny header about dads (`DAD_HEADERS`).
+- Numbers ("12.") and notes about points are allowed and never shown; lower points go nearer the top of a column.
+- Lines starting `A.`, `B.`, `C.`… under a question are its choices, shown with it on the TV and the host.
+- `Final:` starts the final round's question, which stays off the board (the host can change it).
+- Lines starting `//` are ignored, and so is anything unnumbered in a numbered file.
+
+The board fits however many there are (up to 200) and values rise down each column: $100, $200, $300… See `www/sample.txt`.
+
+Real question sets don't belong in this repository: it's public, and so is the site. The host uploads them.
 
 ## Running it
 

@@ -1,6 +1,6 @@
 // Dad Trivia: one page, three roles. The TV (Screen) shows the board and plays the sounds, the Host's phone picks
 // questions and says right or wrong, and each Player's phone is a buzzer. They all talk to one room on Cloudflare.
-import { makeBoard } from './board.js';
+import { makeBoard, splitChoices } from './board.js';
 import { readQuestionsFile } from './readfile.js';
 import { audio, play, soundOn, finalMusic } from './sound.js';
 import { makePad, inkSvg, inkEmpty } from './ink.js';
@@ -359,7 +359,7 @@ function screenState(s) {
   if (dd && dd.stage !== 'q') {
     // Daily Double, before the bet is in: no question yet
     $('zCat').textContent = (s.board && s.board.cats[ci]) || '';
-    $('zQ').innerHTML = '<div class="zdd">Daily Double!</div>';
+    $('zQ').innerHTML = '<div class="zdd">Daily Double!</div>'; $('zOpts').innerHTML = '';
     $('zA').textContent = '';
     const p = pById(dd.pid);
     zb.innerHTML = p ? `<span class="pill big" style="background:${p.color}">${esc(p.name)} is betting…</span>` : '';
@@ -367,7 +367,11 @@ function screenState(s) {
     return;
   }
   $('zCat').textContent = [(s.board && s.board.cats[ci]) || '', isDD ? 'Daily Double' : money(s.phase === 'q' ? s.cur.v : s.last.v)].filter(Boolean).join('  ·  ');
-  $('zQ').textContent = s.phase === 'q' ? s.cur.q || '' : s.last.q || '';
+  const { q, choices } = splitChoices(s.phase === 'q' ? s.cur.q : s.last.q);
+  $('zQ').textContent = q;
+  $('zOpts').innerHTML = choices.map(o => `<div><b>${o.k}</b><span>${esc(o.t)}</span></div>`).join('');
+  // long questions get smaller letters so everything stays on the TV
+  $('zoom').style.setProperty('--zq', (q.length > 220 ? 4.4 : q.length > 140 ? 5.4 : q.length > 80 ? 6.2 : 7) - (choices.length ? .8 : 0) + 'vmin');
   $('zA').textContent = '';   // the TV never shows an answer
   if (dd) {
     const p = pById(dd.pid);
@@ -439,7 +443,8 @@ function hostState(s) {
   const cell = s.board.cells[s.cur.cell];
   const dd = s.cur.dd, ddp = dd && pById(dd.pid);
   $('hqCat').innerHTML = dd ? '<span class="ddtag">★ DAILY DOUBLE</span>' : esc([s.board.cats[cell.c], money(cell.v)].filter(Boolean).join(' · '));
-  $('hqQ').textContent = !dd || dd.stage === 'q' ? cell.q : '';
+  const hq = splitChoices(!dd || dd.stage === 'q' ? cell.q : '');
+  $('hqQ').innerHTML = esc(hq.q) + (hq.choices.length ? `<div class="hqopts">${hq.choices.map(o => `<div><b>${o.k}</b> ${esc(o.t)}</div>`).join('')}</div>` : '');
   $('hqAsk').textContent = !dd ? 'Who got it right?' : dd.stage === 'who' || !ddp ? 'Who picked it?' : dd.stage === 'wager' ? `How much does ${ddp.name} bet?` : `Did ${ddp.name} get it right?`;
   const showPlayers = !dd || dd.stage === 'who' || !ddp;
   $('hqPlayers').classList.toggle('hide', !showPlayers);

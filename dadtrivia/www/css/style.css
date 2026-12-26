@@ -398,3 +398,12 @@ html, body { background: var(--bg); }
   .pwrite { gap: 6px; } #pwTools .big { padding: 8px; } .pwbar b { font-size: 28px; }
   .pbet { gap: 6px; } .pbet h2 { display: none; } .pbet .wamt { font-size: 34px; } .pbet .big { padding: 8px; font-size: 18px; } .pbet input { height: 28px; }
 }
+
+/* multiple choice: the choices under the question, on the TV and the host */
+.zq { font-size: clamp(22px, var(--zq, 7vmin), 120px); }
+.zopts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vmin; width: min(100%, 150vmin); }
+.zopts:empty { display: none; }
+.zopts div { background: var(--bg); border: .5vmin solid var(--line); padding: 1.6vmin 2.4vmin; display: flex; align-items: center; gap: 2vmin; text-align: left; font-size: clamp(18px, 4vmin, 72px); font-weight: 700; line-height: 1.15; }
+.zopts b { color: var(--gold); font: 900 1.3em/1 Georgia, serif; }
+.hqopts { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(200px, 40%), 1fr)); gap: 6px 18px; margin-top: 8px; font: 600 .85em/1.3 system-ui, sans-serif; text-transform: none; }
+.hqopts b { color: var(--gold); }

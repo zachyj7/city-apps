@@ -15,7 +15,15 @@ function plainText(b) {
   if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(b);
   if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(b);
   try { return new TextDecoder('utf-8', { fatal: true }).decode(b); }
-  catch { return new TextDecoder('windows-1252').decode(b); }                       // older Windows text files: keeps ' and é right
+  catch {
+    // an older encoding: Mac (TextEdit, Word for Mac) or Windows? They keep curly quotes and odd spaces in different places,
+    // and only old Mac files end lines with a lone CR. The right one keeps ' and é right.
+    let mac = 0, win = 0;
+    b.forEach((c, i) => {
+      if (c === 13) { if (b[i + 1] === 10) win++; else mac++; } else if ((c >= 0xD0 && c <= 0xD5) || c === 0xCA) mac++; else if ((c >= 0x91 && c <= 0x97) || c === 0xA0) win++;
+    });
+    return new TextDecoder(mac > win ? 'macintosh' : 'windows-1252').decode(b);
+  }
 }
 
 const BAD = 'Couldn\'t read that file. Use a text file (.txt) or a Word document (.docx).';
