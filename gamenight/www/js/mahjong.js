@@ -463,3 +463,32 @@ export function selfWin(s, p) {
   if (!h || h.stage !== 'turn' || s.turn !== p.pid) return null;
   return winValue(h, { s }, p, p.hand, { self: true, kongDraw: h.kd, lastTile: !h.wall.length });
 }
+
+// For the Tutor (mjview.js): what a good player would do now, and why. On my turn: the tile to throw away,
+// whether it is a lonely tile, how far the hand is from ready afterwards, and the tiles that would then win.
+// When I may claim a tile: whether to take it. Otherwise: how my hand stands.
+export function advise(s, p) {
+  const h = s.mj;
+  if (!h || !p || !p.seat || !Array.isArray(p.hand)) return null;
+  const sets = (h.melds[p.pid] || []).length;
+  const waitsOf = hand => {
+    const c = counts(hand), out = [];
+    for (let k = 0; k < 34; k++) { if (c[k] >= 4) continue; c[k]++; if (shanten(c, sets) === -1) out.push(k); c[k]--; }
+    return out;
+  };
+  if (h.stage === 'turn' && s.turn === p.pid) {
+    if (selfWin(s, p)) return { kind: 'win' };
+    const id = cpuDiscard(p.hand, sets, 'hard'), k = kindOf(id);
+    const rest = p.hand.filter(x => x !== id), c = counts(rest);
+    const near = d => (k < 27 && (k % 9) + d >= 0 && (k % 9) + d <= 8 ? c[k + d] : 0);
+    const lonely = !c[k] && !near(-1) && !near(1) && !near(-2) && !near(2);
+    const after = shanten(c, sets);
+    return { kind: 'discard', id, lonely, honor: isHonor(k), after, waits: after === 0 ? waitsOf(rest) : [] };
+  }
+  if (h.stage === 'claim' && h.opts[p.pid] && !h.ans[p.pid]) return { kind: 'claim', ans: cpuClaim(h, { s }, { ...p, cpu: 'hard' }) };
+  if (h.stage === 'turn' || h.stage === 'claim') {
+    const now = shanten(counts(p.hand), sets);
+    return { kind: 'status', now, waits: now === 0 ? waitsOf(p.hand) : [] };
+  }
+  return null;
+}

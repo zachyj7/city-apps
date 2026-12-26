@@ -15,7 +15,7 @@ import { renderChess, renderCheckers, renderMancala, boardControls, boardTap, ch
 import { renderIdiot, idiotHand, idiotControls, renderHearts, heartsHand, heartsControls, renderDominoes, dominoHand, dominoControls, tableTap, TABLE_ACTS, HAND_GAMES, domino, setTrayHooks } from './cardtable.js';
 import { TILES as DM_TILES } from './dominoes.js';
 import { renderMahjong, mahjongHand, mahjongControls, mjTap, MJ_ACTS, mjKind } from './mjview.js';
-import { isYue, setYue, annText, LOBBY_YUE, overText } from './mjtext.js';
+import { isYue, setYue, annText, LOBBY_YUE, overText, isTutor, setTutor } from './mjtext.js';
 // Mahjong's card and settings in the lobby, in Cantonese when that switch is on (Settings)
 function gameText(g) {
   if (!g || g.id !== 'mahjong' || !isYue()) return g;
@@ -2454,6 +2454,8 @@ $('#shapesOn').checked = A.shapes;
 $('#shapesOn').addEventListener('change', e => { A.shapes = e.target.checked; store.set('shapes', A.shapes); renderCenter(); renderRack(); });
 $('#mjYueOn').checked = isYue();
 $('#mjYueOn').addEventListener('change', e => { setYue(e.target.checked); renderAll(); });
+$('#mjTutorOn').checked = isTutor();
+$('#mjTutorOn').addEventListener('change', e => { setTutor(e.target.checked); renderAll(); });
 $('#fistOn').checked = A.fist;
 $('#fistOn').addEventListener('change', e => {
   A.fist = e.target.checked; store.set('fist', A.fist);

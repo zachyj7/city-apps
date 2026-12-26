@@ -281,6 +281,14 @@ like a real tile. A switch in Settings, <b>Mahjong in Cantonese</b>, shows the w
 traditional characters (碰, 上, 槓, 食糊, the hand names such as 平糊 and 清一色, and the lobby card and its
 settings). Each device chooses for itself: the referee says what happened (a pung of the red dragon, say) and
 every screen puts it in its own words (<code>mjtext.js</code>).</p>
+<p>For learning the game there is a <b>How to play</b> guide (seven short pages with tile pictures: the tiles,
+how to win, your turn, taking a thrown tile, kongs, scoring and tips), which opens by itself the first time a
+device sees a Mahjong game, and a <b>Tutor</b> switch (on the table and in Settings). With the Tutor on, the
+same thinking the Hard computer player uses runs for you: the tile it would throw away glows in your hand with
+a line saying why ("a single wind or dragon is hard to use"), it says how many good tiles you still need and,
+once you are one away, exactly which tiles would win; when you could take someone's tile, it rings the button
+it would press. Like the language, it is chosen on each device, so a learner can have it on while everyone else
+plays without it.</p>
 </section>
 
 <section id="b-rack">

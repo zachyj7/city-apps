@@ -2,8 +2,8 @@
 // and the buttons (throw away, win, kong, and the claim buttons when someone throws away a tile I could use).
 // Everything here only draws; taps become moves in mjTap and go to the referee (mahjong.js) as { t: 'g', a: ... }.
 // The words come from mjtext.js, in English or Cantonese (Settings).
-import { kindOf, numOf, suitOf, kongsOf, selfWin } from './mahjong.js';
-import { t, S as SAY, tileName, handName, windName, isYue } from './mjtext.js';
+import { kindOf, numOf, suitOf, kongsOf, selfWin, advise } from './mahjong.js';
+import { t, S as SAY, tileName, handName, windName, isYue, TUT, isTutor, setTutor, pages, firstLook } from './mjtext.js';
 
 const seatedOf = S => S.players.filter(p => p.seat);
 const meOf = (S, pid) => S.players.find(p => p.pid === pid);
@@ -107,6 +107,57 @@ export function mjTile(id, cls = '', attrs = '') {
 // A kind (0-33) instead of an id, for the game chooser and the buttons.
 export const mjKind = (k, cls = '') => mjTile(k * 4, cls);
 
+/* ---------------- the Tutor ---------------- */
+
+// What the Tutor says now (worked out once for each state the referee sends)
+let advMemo = { v: -1, pid: null, a: null };
+function adviceFor(S, pid) {
+  if (!isTutor()) return null;
+  if (advMemo.v === S.v && advMemo.pid === pid) return advMemo.a;
+  const me = meOf(S, pid);
+  let a = null;
+  try { a = me && me.seat ? advise(S, me) : null; } catch (e) { console.error(e); }
+  advMemo = { v: S.v, pid, a };
+  return a;
+}
+function tutorLines(a) {
+  if (!a) return [];
+  if (a.kind === 'win') return [TUT.win()];
+  if (a.kind === 'discard') {
+    const why = a.lonely ? (a.honor ? TUT.whyHonor() : TUT.whyLonely()) : TUT.whyBest();
+    return [TUT.discard(tileName(kindOf(a.id)), why), a.after === 0 && a.waits.length ? TUT.ready(a.waits) : a.after > 0 ? TUT.away(a.after) : ''].filter(Boolean);
+  }
+  if (a.kind === 'claim') {
+    const w = a.ans.a;
+    return [w === 'win' ? TUT.claimWin() : w === 'pass' ? TUT.claimPass() : TUT.claimTake(t(w))];
+  }
+  if (a.kind === 'status' && a.now >= 0) return [a.now === 0 && a.waits.length ? TUT.nowReady(a.waits) : TUT.nowAway(Math.max(1, a.now))];
+  return [];
+}
+
+// "How to play": a few illustrated pages over the table
+function guideHTML(i) {
+  const ps = pages(), p = ps[i], last = i === ps.length - 1;
+  const rows = p.tiles.map(r => `<div class="mjg-row">${r.map(k => (k == null ? '<span class="mjg-gap"></span>' : mjKind(k))).join('')}</div>`).join('');
+  return `<div class="mjg-card" role="dialog" aria-modal="true" aria-label="${TUT.howTo()}">
+    <button class="iconbtn mjg-x" data-act="mjguideclose" aria-label="${TUT.close()}">×</button>
+    <div class="mjg-step">${ps.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
+    <h2>${p.title}</h2><p>${p.text}</p>${rows ? `<div class="mjg-tiles">${rows}</div>` : ''}
+    <div class="mjg-nav">
+      ${i ? `<button class="btn" data-act="mjpage" data-p="${i - 1}">${TUT.back()}</button>` : '<span></span>'}
+      ${last ? `${isTutor() ? '' : `<button class="btn on" data-act="mjtutoron">${TUT.turnOn()}</button>`}<button class="btn go" data-act="mjguideclose">${TUT.close()}</button>`
+        : `<button class="btn go" data-act="mjpage" data-p="${i + 1}">${TUT.next()}</button>`}
+    </div></div>`;
+}
+export function openGuide(i = 0) {
+  let el = document.getElementById('mjGuide');
+  if (!el) { el = document.createElement('div'); el.id = 'mjGuide'; el.className = 'mjguide'; document.body.appendChild(el); }
+  el.hidden = false;
+  el.innerHTML = guideHTML(Math.max(0, Math.min(pages().length - 1, i)));
+}
+const closeGuide = () => { const el = document.getElementById('mjGuide'); if (el) el.hidden = true; };
+const syncTutorSwitch = () => { const sw = document.getElementById('mjTutorOn'); if (sw) sw.checked = isTutor(); };
+
 /* ---------------- the table ---------------- */
 
 const windOf = (h, seats, p) => (seats.indexOf(p) - h.dealer + 4) % 4;
@@ -169,10 +220,15 @@ export function renderMahjong(box, x) {
     info = esc(seatedMe && h.opts[pid] && !h.ans[pid] ? SAY.thrown(d.name, what) : SAY.anyone(d.name, what));
   } else info = t('next');
   const round = SAY.round(h.wind, h.handNo + 1, h.cfg.hands) + (+h.cfg.min ? SAY.smallest(h.cfg.min) : '');
+  const tips = seatedMe ? tutorLines(adviceFor(S, pid)) : [];
+  const help = `<div class="mj-help"><button class="btn small" data-act="mjhelp">? ${TUT.howTo()}</button>${seatedMe ? `<button class="btn small mjtut ${isTutor() ? 'on' : ''}" data-act="mjtutor" aria-pressed="${isTutor()}">🎓 ${TUT.label()}</button>` : ''}</div>`;
+  // the very first Mahjong game on this device: show how to play
+  if (firstLook()) setTimeout(() => openGuide(0), 300);
   box.innerHTML = `<div class="ct-table mahjong ${isYue() ? 'yue' : ''}">
     <div class="mj-felt">${seats.map(seat).join('')}<div class="mj-mid">${mid}</div>${over ? `<div class="mj-over">${over}</div>` : ''}</div>
     <div class="bj-info">${info}</div>
-    <div class="ht-rule">${round}</div>
+    ${tips.length ? `<div class="mj-tutor"><b>🎓 ${TUT.label()}</b>${tips.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+    <div class="ht-rule">${round}</div>${help}
   </div>`;
 }
 
@@ -189,10 +245,11 @@ export function mahjongHand(el, x) {
   const use = new Set();
   const o = h.stage === 'claim' && h.opts[pid] && !h.ans[pid] ? h.opts[pid] : null;
   if (o && (o.pung || o.kong)) for (const id of m.hand) if (kindOf(id) === kindOf(h.last.id)) use.add(id);
+  const adv = adviceFor(S, pid), hint = adv && adv.kind === 'discard' ? adv.id : null;
   el.style.setProperty('--n', ids.length);
   el.classList.add('mjhand');
   el.innerHTML = ids.map(id => {
-    const cls = [A.mjsel === id ? 'sel' : '', id === drew ? 'drawn' : '', use.has(id) ? 'use' : ''].join(' ');
+    const cls = [A.mjsel === id ? 'sel' : '', id === drew ? 'drawn' : '', use.has(id) ? 'use' : '', id === hint ? 'hint' : ''].join(' ');
     return `<button class="mjbtn ${id === drew ? 'drawn' : ''}" data-act="mjtile" data-id="${id}" aria-label="${tileName(kindOf(id))}${id === drew ? ` (${t('justDrawn')})` : ''}">${mjTile(id, cls)}</button>`;
   }).join('');
 }
@@ -209,13 +266,15 @@ export function mahjongControls(x) {
     const o = h.opts[pid];
     if (!o || h.ans[pid]) return `<span class="poolchip">${o ? t('waitOthers') : t('waiting')}</span>`;
     const left = Math.max(0, h.clEnd - S.at);
+    const adv = adviceFor(S, pid), best = adv && adv.kind === 'claim' ? adv.ans : null;
+    const hc = (a, i) => (best && best.a === a && (a !== 'chow' || best.i === i) ? ' hint' : '');
     const k = kindOf(h.last.id);
-    const chows = o.chows.map(([a, b], i) => `<button class="btn draw mjchow" data-act="mjchow" data-i="${i}">${t('chow')} <span class="mj-mini">${[a, k, b].sort((p, q) => p - q).map(q => `<span class="${q === k ? 'it' : ''}">${mjKind(q)}</span>`).join('')}</span></button>`).join('');
+    const chows = o.chows.map(([a, b], i) => `<button class="btn draw mjchow${hc('chow', i)}" data-act="mjchow" data-i="${i}">${t('chow')} <span class="mj-mini">${[a, k, b].sort((p, q) => p - q).map(q => `<span class="${q === k ? 'it' : ''}">${mjKind(q)}</span>`).join('')}</span></button>`).join('');
     return `${o.win ? `<button class="btn on mjwin" data-act="g:win">${ic('trophy')}${t('mahjong')}</button>` : ''}
-      ${o.kong ? `<button class="btn go" data-act="g:kong">${t('kong')} <span class="mj-mini">${mjKind(k)}</span></button>` : ''}
-      ${o.pung ? `<button class="btn go" data-act="g:pung">${t('pung')} <span class="mj-mini">${mjKind(k)}</span></button>` : ''}
+      ${o.kong ? `<button class="btn go${hc('kong')}" data-act="g:kong">${t('kong')} <span class="mj-mini">${mjKind(k)}</span></button>` : ''}
+      ${o.pung ? `<button class="btn go${hc('pung')}" data-act="g:pung">${t('pung')} <span class="mj-mini">${mjKind(k)}</span></button>` : ''}
       ${chows}
-      <button class="btn" data-act="g:pass">${ic('skip')}${t('pass')}</button>
+      <button class="btn${hc('pass')}" data-act="g:pass">${ic('skip')}${t('pass')}</button>
       <span class="mj-clock" title="${t('decide')}"><i style="animation-duration:${left}ms"></i></span>`;
   }
   if (h.stage !== 'turn') return `<span class="poolchip">${t('yourScore')}: <b>${h.scores[pid] || 0}</b></span>`;
@@ -231,6 +290,11 @@ export function mahjongControls(x) {
 
 // A tap on my tiles or one of the buttons: returns a move to send, or null (the selection changed).
 export function mjTap(A, pid, act, b) {
+  // the guide and the Tutor switch work any time
+  if (act === 'mjhelp') { openGuide(0); return null; }
+  if (act === 'mjpage') { openGuide(+b.dataset.p); return null; }
+  if (act === 'mjguideclose') { closeGuide(); return null; }
+  if (act === 'mjtutor' || act === 'mjtutoron') { setTutor(act === 'mjtutoron' ? true : !isTutor()); syncTutorSwitch(); if (act === 'mjtutoron') closeGuide(); return null; }
   const S = A.S, h = S && S.mj, m = S && meOf(S, pid);
   if (!h || !m) return null;
   const myTurn = h.stage === 'turn' && S.turn === pid;
@@ -246,5 +310,5 @@ export function mjTap(A, pid, act, b) {
   if (act === 'mjchow') return { a: 'chow', i: +b.dataset.i };
   return null;
 }
-export const MJ_ACTS = ['mjtile', 'mjdisc', 'mjkong', 'mjchow'];
+export const MJ_ACTS = ['mjtile', 'mjdisc', 'mjkong', 'mjchow', 'mjhelp', 'mjpage', 'mjguideclose', 'mjtutor', 'mjtutoron'];
 export { windName };
