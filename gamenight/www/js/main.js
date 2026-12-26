@@ -15,6 +15,13 @@ import { renderChess, renderCheckers, renderMancala, boardControls, boardTap, ch
 import { renderIdiot, idiotHand, idiotControls, renderHearts, heartsHand, heartsControls, renderDominoes, dominoHand, dominoControls, tableTap, TABLE_ACTS, HAND_GAMES, domino, setTrayHooks } from './cardtable.js';
 import { TILES as DM_TILES } from './dominoes.js';
 import { renderMahjong, mahjongHand, mahjongControls, mjTap, MJ_ACTS, mjKind } from './mjview.js';
+import { isYue, setYue, annText, LOBBY_YUE, overText } from './mjtext.js';
+// Mahjong's card and settings in the lobby, in Cantonese when that switch is on (Settings)
+function gameText(g) {
+  if (!g || g.id !== 'mahjong' || !isYue()) return g;
+  const L = LOBBY_YUE;
+  return { ...g, name: L.name, blurb: L.blurb, yuePlayers: L.players, settings: g.settings.map(st => ({ ...st, label: L.labels[st.key] || st.label, options: st.options.map(([v, lab]) => [v, (L.options[st.key] || {})[v] || lab]) })) };
+}
 import { renderBJ, bjControls, renderUno, unoHand, unoControls, pcard, ccard, money, isWild } from './cardview.js';
 
 // Rack colors to pick from. hi/base/lo/deep shade the plastic, ink is the pressed-in name, text is printing on it.
@@ -911,7 +918,7 @@ const GAME_ART = {
   mancala: () => '<span class="artpit"><i class="seed s0"></i><i class="seed s1"></i><i class="seed s2"></i></span><span class="artpit"><i class="seed s3"></i><i class="seed s4"></i></span><span class="artpit"><i class="seed s1"></i><i class="seed s2"></i><i class="seed s0"></i><i class="seed s3"></i></span>',
 };
 const gameArt = (g, cls = '') => `<span class="gart gart-${g} ${cls}" aria-hidden="true">${GAME_ART[g]()}</span>`;
-const players = g => (g.min === g.max ? `${g.min}` : `${g.min}–${g.max}`) + ' players';
+const players = g => g.yuePlayers || (g.min === g.max ? `${g.min}` : `${g.min}–${g.max}`) + ' players';
 
 /* The lobby: everyone sits down and picks their color; the host picks the game, sets it up and starts it. */
 function renderLobby(box) {
@@ -919,7 +926,7 @@ function renderLobby(box) {
   const here = S.players.filter(p => p.on);
   const host = isHost(), hostP = S.players.find(p => p.pid === S.host);
   const hostName = hostP ? esc(hostP.name) : 'The host';
-  const g = S.game && GAMES[S.game];
+  const g = S.game && gameText(GAMES[S.game]);
   const link = location.origin + location.pathname + '?room=' + A.code;
   const max = g ? g.max : 8;
   // The host drags people into order: Player 1, 2, 3... In a two-player game the first two play.
@@ -935,7 +942,7 @@ function renderLobby(box) {
   let right;
   if (!g) {
     right = `<div class="section"><h3>${host ? 'Choose a game' : `${hostName} is choosing a game`}</h3>
-      <div class="gamepick">${GAME_IDS.map(id => { const x = GAMES[id]; return `<button class="gcard" data-act="pick" data-game="${id}" ${host ? '' : 'disabled'}>
+      <div class="gamepick">${GAME_IDS.map(id => { const x = gameText(GAMES[id]); return `<button class="gcard" data-act="pick" data-game="${id}" ${host ? '' : 'disabled'}>
         ${gameArt(id)}<span class="gtxt"><b>${x.name}</b><small>${x.blurb}</small><i>${players(x)}</i></span></button>`; }).join('')}</div>
       ${host ? '' : `<p class="tip">${ic('crown')}<span>Only the host picks the game. Pick your color while you wait.</span></p>`}</div>`;
   } else {
@@ -952,7 +959,7 @@ function renderLobby(box) {
           <button class="btn" data-act="addcpu" data-level="medium" ${full ? 'disabled' : ''}>${ic('plus')}<span><b>Medium</b><small>Solid</small></span></button>
           <button class="btn" data-act="addcpu" data-level="hard" ${full ? 'disabled' : ''}>${ic('plus')}<span><b>Hard</b><small>Tricky</small></span></button>
         </div></div>` : ''}
-      ${host ? `<button class="btn go huge" data-act="start" ${need > 0 ? 'disabled' : ''}>${need > 0 ? `Need ${need} more player${need === 1 ? '' : 's'}` : `Start ${g.name}`} ${ic('arrow')}</button>`
+      ${host ? `<button class="btn go huge" data-act="start" ${need > 0 ? 'disabled' : ''}>${g.yuePlayers ? (need > 0 ? `仲差 ${need} 個人` : '開始玩麻雀') : need > 0 ? `Need ${need} more player${need === 1 ? '' : 's'}` : `Start ${g.name}`} ${ic('arrow')}</button>`
         : `<div class="waitstart">${ic('crown')}<span>Waiting for ${hostName} to start</span></div>`}`;
   }
   box.innerHTML = `<div class="card lobby">
@@ -1038,12 +1045,14 @@ function renderOver(box) {
   const r = S.result || {};
   const rows = S.players.filter(p => p.seat || winsFor(p, g)).sort((a, b) => winsFor(b, g) - winsFor(a, g));
   const bj = g === 'bj' && S.bjEnd;
-  const bg = { chess: S.chess, checkers: S.ck, mancala: S.mc, idiot: S.id, hearts: S.hr, dominoes: S.dm, mahjong: S.mj }[g], why = bg && bg.why;
+  const bg = { chess: S.chess, checkers: S.ck, mancala: S.mc, idiot: S.id, hearts: S.hr, dominoes: S.dm, mahjong: S.mj }[g];
+  const yueEnd = g === 'mahjong' && isYue() && bg;
+  const why = yueEnd ? (bg.final ? overText.final(bg.final) : bg.ended ? overText.ended() : bg.why) : bg && bg.why;
   const money2 = n => (n < 0 ? '−' : n > 0 ? '+' : '') + money(Math.abs(n));
   const table = bj ? `<div class="bjend"><div class="bjrow head"><span>Player</span><span>Money</span><span>Buy-backs</span><span>Up / down</span></div>
       ${S.bjEnd.rows.map(x => `<div class="bjrow ${x.pid === r.pid ? 'win' : ''}" style="${rackStyle(x.rc)}"><span class="wn"><i class="dot"></i>${esc(x.name)}</span><span>${money(x.chips)}</span><span>${x.buy}</span><span class="${x.net > 0 ? 'up' : x.net < 0 ? 'down' : ''}">${money2(x.net)}</span></div>`).join('')}</div>` : '';
   box.innerHTML = `<div class="card over">
-    <div class="winner"><span class="cup">${ic('trophy')}</span><h2>${r.name ? `${esc(r.name)} wins!` : 'No winner this time'}</h2></div>
+    <div class="winner"><span class="cup">${ic('trophy')}</span><h2>${yueEnd ? esc(r.name ? overText.wins(r.name) : overText.none()) : r.name ? `${esc(r.name)} wins!` : 'No winner this time'}</h2></div>
     ${why ? `<p class="endwhy">${esc(why)}</p>` : ''}
     ${table}
     <div class="wins">${rows.map(p => `<div class="winrow ${p.pid === r.pid ? 'win' : ''}"><span class="wn">${esc(p.name)}${p.cheats && g === 'tiles' ? ` <i class="cheattag" title="Times they switched on Always show the best play this game">cheat mode ×${p.cheats}</i>` : ''}</span><span class="wc" title="${p.prof ? 'Lifetime wins' : 'Wins at this table'}">${ic('trophy')}<b>${winsFor(p, g)}</b></span></div>`).join('')}</div>
@@ -2443,6 +2452,8 @@ $('#darkOn').checked = !!store.get('dark', false);
 $('#darkOn').addEventListener('change', e => { store.set('dark', e.target.checked); setDark(e.target.checked); });
 $('#shapesOn').checked = A.shapes;
 $('#shapesOn').addEventListener('change', e => { A.shapes = e.target.checked; store.set('shapes', A.shapes); renderCenter(); renderRack(); });
+$('#mjYueOn').checked = isYue();
+$('#mjYueOn').addEventListener('change', e => { setYue(e.target.checked); renderAll(); });
 $('#fistOn').checked = A.fist;
 $('#fistOn').addEventListener('change', e => {
   A.fist = e.target.checked; store.set('fist', A.fist);
@@ -2906,6 +2917,7 @@ let annT = 0;
 function showAnn(a) {
   let el = $('#annPop');
   if (!el) { el = document.createElement('div'); el.id = 'annPop'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+  if (a.mj) a = { ...a, ...annText(a) };
   const mine = a.pid === pid;
   const text = mine ? ({ buy: 'You bought back in', skip: 'You are skipped', take: `You take ${a.sub.slice(1)}`, last: 'You have one card left!' }[a.kind] || a.text) : a.text;
   el.className = 'k-' + a.kind;

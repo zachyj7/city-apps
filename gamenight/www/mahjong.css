@@ -8,13 +8,17 @@
   --mw: 40px;
   display: inline-block; position: relative; flex: none; vertical-align: bottom;
   width: var(--mw); height: calc(var(--mw) * 1.3125); border-radius: calc(var(--mw) * .13);
-  background: linear-gradient(#fffef8, #f2e9cf);
-  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 calc(var(--mw) * .07) 0 #157a55, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45);
+  /* the Number Tiles look (ivory face fading to a warmer edge) on a jade back, like a real mahjong tile;
+     always ivory, even in dark mode, because the pictures are printed in ink colors */
+  background: linear-gradient(180deg, #fffdf6 0%, #fbf3df 62%, #efe3c4 100%);
+  --mjs: 0 calc(var(--mw) * .03) 0 #e2d4ae, 0 calc(var(--mw) * .05) 0 #d0bf92,
+    0 calc(var(--mw) * .08) 0 #1f9a6b, 0 calc(var(--mw) * .11) 0 #12694a, 0 calc(var(--mw) * .11 + 3px) 7px rgba(0,0,0,.38);
+  box-shadow: inset 0 1px 0 #fff, inset 0 0 0 1px rgba(150,125,70,.22), var(--mjs);
   transition: transform .15s ease, box-shadow .15s ease;
 }
 .mj svg { display: block; width: 100%; height: 100%; }
 .mj.back { background: linear-gradient(#2bb382, #157a55); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 calc(var(--mw) * .07) 0 #f2e9cf, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45); }
-.mj.last { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px var(--gold), 0 0 16px rgba(255,207,51,.75); }
+.mj.last { box-shadow: inset 0 1px 0 #fff, 0 0 0 3px var(--gold), 0 0 16px rgba(255,207,51,.75), var(--mjs); }
 
 .mahjong {
   --pw: calc(clamp(18px, min(2.4vw, 3.1vh), 36px) * var(--zoom));
@@ -80,14 +84,14 @@
 .mjhand .mjbtn.drawn { margin-left: calc(var(--mw) * .45); }
 .mjhand .mj { --mw: inherit; width: var(--mw); height: calc(var(--mw) * 1.3125); }
 .mjhand .mjbtn:hover .mj { transform: translateY(-8%); }
-.mjhand .mj.sel, .mjhand .mjbtn:hover .mj.sel { transform: translateY(-32%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 4px #1fa3ff, 0 0 18px rgba(31,163,255,.7); }
-.mjhand .mj.use { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px var(--gold), 0 0 14px rgba(255,207,51,.6); }
-.mjhand .mj.drawn:not(.sel) { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px #7ee2a2, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45); }
+.mjhand .mj.sel, .mjhand .mjbtn:hover .mj.sel { transform: translateY(-32%); box-shadow: inset 0 1px 0 #fff, 0 0 0 4px #1fa3ff, 0 0 18px rgba(31,163,255,.7), var(--mjs); }
+.mjhand .mj.use { box-shadow: inset 0 1px 0 #fff, 0 0 0 3px var(--gold), 0 0 14px rgba(255,207,51,.6), var(--mjs); }
+.mjhand .mj.drawn:not(.sel) { box-shadow: inset 0 1px 0 #fff, 0 0 0 3px #7ee2a2, var(--mjs); }
 
 /* the buttons */
 .mj-mini { display: inline-flex; gap: 1px; margin-left: .3em; vertical-align: middle; }
-.mj-mini .mj { --mw: 1.25em; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
-.mj-mini .it .mj { box-shadow: 0 0 0 2px var(--gold); }
+.mj-mini .mj { --mw: 1.25em; --mjs: 0 1px 0 #d0bf92, 0 2px 0 #1f9a6b; }
+.mj-mini .it .mj { box-shadow: 0 0 0 2px var(--gold), var(--mjs); }
 .btn.mjwin { font-size: 1.15em; animation: armed .6s ease-in-out infinite alternate; }
 .mj-clock { display: inline-block; width: 5em; height: .55em; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; vertical-align: middle; }
 .mj-clock i { display: block; height: 100%; width: 100%; background: var(--gold); animation: mjclock linear forwards; }

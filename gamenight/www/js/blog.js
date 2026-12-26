@@ -127,7 +127,7 @@ upgrade and nothing that can break because a dependency changed.</p>
 <tr><td><code>rules.js</code>, <code>ai.js</code></td><td>Number Tiles' rules (valid runs and groups, the opening 30) and its computer players.</td></tr>
 <tr><td><code>bj.js</code>, <code>uno.js</code>, <code>idiot.js</code>, <code>hearts.js</code>, <code>dominoes.js</code>, <code>mahjong.js</code></td><td>Referees for the card, domino and mahjong games, each with its own computer players.</td></tr>
 <tr><td><code>chess.js</code>, <code>checkers.js</code>, <code>mancala.js</code></td><td>The board games' rules and search-based computer players.</td></tr>
-<tr><td><code>cardview.js</code>, <code>cardtable.js</code>, <code>boardview.js</code>, <code>mjview.js</code></td><td>How each game looks.</td></tr>
+<tr><td><code>cardview.js</code>, <code>cardtable.js</code>, <code>boardview.js</code>, <code>mjview.js</code></td><td>How each game looks (<code>mjtext.js</code> holds Mahjong's English and Cantonese words).</td></tr>
 <tr><td><code>games.js</code></td><td>The list of games, their settings, player profiles and colors.</td></tr>
 <tr><td><code>video.js</code>, <code>ice.js</code></td><td>Webcams through the video server, and where the relay logins come from.</td></tr>
 <tr><td><code>worker/worker.js</code></td><td>The Cloudflare Worker that keeps the video server's key off the page (not part of the site itself).</td></tr>
@@ -270,8 +270,17 @@ kong, which beats a chow. The referee checks a winning hand by trying every way 
 and a pair (plus seven pairs and the thirteen orphans), then scores it with the usual list of faan, capped at 13.
 The host can ask for a smallest winning hand of 1 or 3 faan; by default any winning hand counts. The computer
 players count how many tiles each hand is from ready (the "shanten" number) for every tile they might throw
-away; Hard also counts how many unseen tiles would move it closer. The tiles are drawn as small SVG pictures,
-each suit tile with a big plain number in its corner so it reads at a glance.</p>
+away; Hard also counts how many unseen tiles would move it closer.</p>
+<p>The tiles are drawn in code as small SVG pictures in the traditional Hong Kong style, not copied from any
+artwork: dots are ornate coins in blue, green and red, laid out the way real sets lay them out; bamboo are jointed
+sticks (the 8 makes its M and W) with a little bird on the 1; characters are the Chinese numeral over a red
+萬; winds and dragons are their characters, and the white dragon is a blue frame. Each suit tile and wind also
+carries a plain number or letter in its corner, so it reads at a glance even when tiles overlap in a full hand.
+The tile body borrows Number Tiles' look (an ivory face fading to a warmer edge) and sits on a jade-green back,
+like a real tile. A switch in Settings, <b>Mahjong in Cantonese</b>, shows the whole game in Cantonese with
+traditional characters (碰, 上, 槓, 食糊, the hand names such as 平糊 and 清一色, and the lobby card and its
+settings). Each device chooses for itself: the referee says what happened (a pung of the red dragon, say) and
+every screen puts it in its own words (<code>mjtext.js</code>).</p>
 </section>
 
 <section id="b-rack">

@@ -225,7 +225,7 @@ export const MAHJONG = {
     if (h.stage === 'claim') return settleClaims(room, true);
     if (h.stage === 'turn' && cur) cpuTurn(room, cur, 'medium');
   },
-  end(room) { if (room.s.mj) room.s.mj.why = 'The host ended the game'; room.finish(null); },
+  end(room) { if (room.s.mj) { room.s.mj.why = 'The host ended the game'; room.s.mj.ended = true; } room.finish(null); },
 };
 
 function deal(room) {
@@ -279,7 +279,7 @@ function selfKong(room, p, k) {
   if (pung) { pung.k = 'kong'; pung.t.push(...mine); }
   else h.melds[p.pid].push({ k: 'kong', t: mine, conc: true });
   room.note(`${p.name} made a kong of ${tileName(k)}s`);
-  s.ann = { pid: p.pid, name: p.name, rc: p.rc, kind: 'mj', text: `${p.name} made a kong of ${tileName(k)}s`, sub: 'Kong!', k: s.v + 1 };
+  s.ann = { pid: p.pid, name: p.name, rc: p.rc, kind: 'mj', text: `${p.name} made a kong of ${tileName(k)}s`, sub: 'Kong!', mj: { w: 'kong', k }, k: s.v + 1 };
   s.turnNo++;
   if (draw(room, p, true) === false) return room.push();
   room.push();
@@ -354,7 +354,7 @@ function settleClaims(room, timeUp) {
   h.melds[pick.pid].push({ k: ans.a, t, from: from.pid });
   const word = { chow: 'Chow', pung: 'Pung', kong: 'Kong' }[ans.a];
   room.note(`${pick.name} took ${from.name}'s ${tileName(k)}: ${word}!`);
-  s.ann = { pid: pick.pid, name: pick.name, rc: pick.rc, kind: 'mj', text: `${pick.name} took ${from.name}'s ${tileName(k)}`, sub: word + '!', k: s.v + 1 };
+  s.ann = { pid: pick.pid, name: pick.name, rc: pick.rc, kind: 'mj', text: `${pick.name} took ${from.name}'s ${tileName(k)}`, sub: word + '!', mj: { w: ans.a, k, from: from.name }, k: s.v + 1 };
   s.turn = pick.pid;
   h.stage = 'turn'; h.drew = null; h.kd = false;
   if (ans.a === 'kong' && draw(room, pick, true) === false) return room.push();
@@ -373,7 +373,7 @@ function win(room, p, from, v) {
   h.win = { pid: p.pid, from: from ? from.pid : null, faan: v.faan, items: v.items, pts, hand: sortTiles(p.hand) };
   h.stage = 'scored'; s.turn = null; h.drew = null;
   room.note(`${p.name} wins the hand${from ? ` on ${from.name}'s discard` : ', self-drawn'}: ${v.faan} faan`);
-  s.ann = { pid: p.pid, name: p.name, rc: p.rc, kind: 'mj', text: `${p.name} wins the hand`, sub: 'Mahjong!', k: s.v + 1 };
+  s.ann = { pid: p.pid, name: p.name, rc: p.rc, kind: 'mj', text: `${p.name} wins the hand`, sub: 'Mahjong!', mj: { w: 'win' }, k: s.v + 1 };
   s.turnNo++;
   room.push();
 }
@@ -384,6 +384,7 @@ function nextHand(room) {
   if (h.handNo >= (+h.cfg.hands || 4)) {
     const order = seats.slice().sort((a, b) => h.scores[b.pid] - h.scores[a.pid]);
     h.why = 'Final scores: ' + order.map(q => `${q.name} ${h.scores[q.pid]}`).join(', ');
+    h.final = order.map(q => [q.name, h.scores[q.pid]]);   // for the screens that say it in Cantonese
     const tie = order.length > 1 && h.scores[order[0].pid] === h.scores[order[1].pid];
     return room.finish(tie ? null : order[0]);
   }
