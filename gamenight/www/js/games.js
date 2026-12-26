@@ -50,6 +50,16 @@ export const GAMES = {
       { key: 'rounds', label: 'Rounds', def: 13, options: [[13, 'All 13 (12 down to 0)'], [7, '7'], [3, '3'], [1, '1']] },
     ],
   },
+  mahjong: {
+    id: 'mahjong', name: 'Mahjong', blurb: 'Hong Kong rules for four: draw, throw away, claim pungs and chows, and win with four sets and a pair.',
+    min: 4, max: 4, icon: 'tiles',
+    settings: [
+      { key: 'hands', label: 'Hands', def: 4, options: [[4, '4 (one each as dealer)'], [8, '8'], [16, '16 (all four winds)']] },
+      // Hong Kong tables often ask for 3 faan; at home any winning hand is fine.
+      { key: 'min', label: 'Smallest winning hand', def: 0, options: [[0, 'Any'], [1, '1 faan'], [3, '3 faan']] },
+      { key: 'claim', label: 'Time to claim a tile', def: 10, options: [[5, '5 sec'], [10, '10 sec'], [20, '20 sec']] },
+    ],
+  },
   // The board games are for two. Everyone else in the lobby watches; the host's order picks who plays.
   chess: {
     id: 'chess', name: 'Chess', blurb: 'Checkmate the other king. Player 1 has white and moves first.',

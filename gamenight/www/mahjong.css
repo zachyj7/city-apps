@@ -1,0 +1,105 @@
+/* ==========================================================================
+   Game Night: Mahjong. The tiles (.mj), the table (everyone's discards and laid-down sets around the
+   middle) and my tiles along the bottom. Uses the tokens from style.css and the table pieces from
+   cardtable.css (.ct-table, .bj-info, .ht-rule).
+   ========================================================================== */
+
+.mj {
+  --mw: 40px;
+  display: inline-block; position: relative; flex: none; vertical-align: bottom;
+  width: var(--mw); height: calc(var(--mw) * 1.3125); border-radius: calc(var(--mw) * .13);
+  background: linear-gradient(#fffef8, #f2e9cf);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 calc(var(--mw) * .07) 0 #157a55, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45);
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.mj svg { display: block; width: 100%; height: 100%; }
+.mj.back { background: linear-gradient(#2bb382, #157a55); box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 calc(var(--mw) * .07) 0 #f2e9cf, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45); }
+.mj.last { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px var(--gold), 0 0 16px rgba(255,207,51,.75); }
+
+.mahjong {
+  --pw: calc(clamp(18px, min(2.4vw, 3.1vh), 36px) * var(--zoom));
+  --mm: calc(clamp(20px, min(2.7vw, 3.5vh), 40px) * var(--zoom));
+}
+.mj-felt {
+  position: relative; width: 100%; display: grid; gap: 6px 14px; align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "n n n" "w m e" "s s s";
+}
+.mj-seat { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 14px; min-width: 0; }
+.mj-seat.n { grid-area: n; } .mj-seat.s { grid-area: s; } .mj-seat.w { grid-area: w; } .mj-seat.e { grid-area: e; }
+.mj-seat.cur { background: rgba(255,207,51,.1); box-shadow: inset 0 0 0 3px var(--gold); }
+.mj-name { display: flex; align-items: center; gap: 6px; }
+.mj-name span { display: inline-flex; align-items: center; gap: 4px; padding: .05em .6em; border-radius: 999px; background: linear-gradient(var(--rk-hi), var(--rk)); color: var(--rk-text); font-family: var(--display); font-weight: 700; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mj-name span .ic { width: 1em; height: 1em; }
+.mj-name i { font-style: normal; font-family: var(--display); font-weight: 700; color: #fff; min-width: 1.4em; text-align: center; }
+.mj-wind { display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; border-radius: 50%; background: rgba(0,0,0,.35); color: #fff; font-family: var(--display); box-shadow: inset 0 0 0 2px rgba(255,255,255,.35); }
+.mj-wind.dealer { background: linear-gradient(var(--gold-hi), var(--gold)); color: #2a1f00; box-shadow: 0 0 0 2px var(--gold-deep); }
+.mj-count { color: var(--muted); font-size: .9em; padding: 0 .4em; border-radius: 999px; background: rgba(0,0,0,.25); }
+.mj-melds, .mj-show { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; }
+.mj-melds .mj, .mj-winhand .mj { --mw: var(--mm); }
+.mj-show .mj { --mw: var(--pw); }
+.mj-meld { display: inline-flex; gap: 1px; }
+.mj-show { gap: 1px; opacity: .95; }
+.mj-pond { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px 2px; max-width: calc(var(--pw) * 12 + 24px); min-height: calc(var(--pw) * 1.4); }
+.mj-seat.w .mj-pond, .mj-seat.e .mj-pond { max-width: calc(var(--pw) * 6 + 12px); }
+.mj-pond .mj { --mw: var(--pw); }
+
+.mj-mid { grid-area: m; display: flex; align-items: center; justify-content: center; gap: 18px; min-width: calc(var(--pw) * 6); min-height: calc(var(--pw) * 4); }
+.mj-wall { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--display); }
+.mj-wall b { font-size: 1.4em; line-height: 1; margin-top: 6px; }
+.mj-wall small { color: var(--muted); }
+.mj.big { --mw: calc(var(--pw) * 2.1); }
+.mj-thrown { position: relative; display: flex; flex-direction: column; align-items: center; }
+.mj-thrown .mj { animation: ccland .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.mj-thrown .cc-by { position: static; margin-top: 10px; }
+/* the winning hand floats over the middle of the table */
+.mj-over { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; pointer-events: none; }
+.mj-over .mj-win { pointer-events: auto; max-width: 96%; background: rgba(6, 34, 22, .93); animation: ccland .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.mj-win { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 16px; background: rgba(0,0,0,.35); border: 3px solid var(--rk, var(--gold)); box-shadow: var(--shadow-1); }
+.mj-win.drawn { border-color: var(--line-strong); }
+.mj-wintitle { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-size: 1.4em; }
+.mj-wintitle .ic { width: 1.1em; height: 1.1em; color: var(--gold); }
+.mj-winhand { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 2px; }
+.mj-winhand .mj-meld { margin: 0 4px; }
+.mj-gap { width: 10px; }
+.mj-items { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.mj-items span { padding: .1em .7em; border-radius: 999px; background: rgba(255,255,255,.1); }
+.mj-items b { color: var(--gold-hi); }
+.mj-pts { font-family: var(--display); color: var(--muted); }
+.mj-pts b { color: var(--gold-hi); font-size: 1.3em; }
+
+/* my tiles along the bottom: the one I just drew sits a little apart */
+.hand.mjhand { --mw: calc(clamp(34px, min(6.3vw, 9.5vh), 82px) * var(--zoom)); min-height: calc(var(--mw) * 1.3125 + 40px); }
+/* as big as fits: fourteen tiles and the gap before the drawn one across the bar */
+.mjhand .mjbtn {
+  --mw: max(calc(30px * var(--zoom)), min(calc(clamp(34px, min(6.3vw, 9.5vh), 82px) * var(--zoom)), calc((100cqw - 24px) / 14.6)));
+  padding: 0; border: 0; background: none; flex: none; cursor: pointer;
+  margin-left: clamp(calc(var(--mw) * -.38), calc((100cqw - var(--n) * var(--mw) - var(--mw) * .5) / max(1, var(--n) - 1)), 3px);
+}
+.mjhand .mjbtn:first-child { margin-left: 0; }
+.mjhand .mjbtn.drawn { margin-left: calc(var(--mw) * .45); }
+.mjhand .mj { --mw: inherit; width: var(--mw); height: calc(var(--mw) * 1.3125); }
+.mjhand .mjbtn:hover .mj { transform: translateY(-8%); }
+.mjhand .mj.sel, .mjhand .mjbtn:hover .mj.sel { transform: translateY(-32%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 4px #1fa3ff, 0 0 18px rgba(31,163,255,.7); }
+.mjhand .mj.use { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px var(--gold), 0 0 14px rgba(255,207,51,.6); }
+.mjhand .mj.drawn:not(.sel) { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 0 3px #7ee2a2, 0 calc(var(--mw) * .07 + 2px) 5px rgba(0,0,0,.45); }
+
+/* the buttons */
+.mj-mini { display: inline-flex; gap: 1px; margin-left: .3em; vertical-align: middle; }
+.mj-mini .mj { --mw: 1.25em; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+.mj-mini .it .mj { box-shadow: 0 0 0 2px var(--gold); }
+.btn.mjwin { font-size: 1.15em; animation: armed .6s ease-in-out infinite alternate; }
+.mj-clock { display: inline-block; width: 5em; height: .55em; border-radius: 999px; background: rgba(255,255,255,.18); overflow: hidden; vertical-align: middle; }
+.mj-clock i { display: block; height: 100%; width: 100%; background: var(--gold); animation: mjclock linear forwards; }
+@keyframes mjclock { from { width: 100%; } to { width: 0; } }
+
+@media (max-width: 700px) {
+  .mj-felt { gap: 6px; }
+  .mj-seat { padding: 4px; }
+  .mj-seat.w .mj-pond, .mj-seat.e .mj-pond { max-width: calc(var(--pw) * 4 + 8px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mj-thrown .mj, .btn.mjwin { animation: none; }
+}
+.gart .mj { --mw: 36px; }
+.gart.small .mj { --mw: 28px; }

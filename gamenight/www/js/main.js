@@ -14,6 +14,7 @@ import { watchLobbies, lobbyNotice } from './lobbies.js';
 import { renderChess, renderCheckers, renderMancala, boardControls, boardTap, chessGlyph } from './boardview.js';
 import { renderIdiot, idiotHand, idiotControls, renderHearts, heartsHand, heartsControls, renderDominoes, dominoHand, dominoControls, tableTap, TABLE_ACTS, HAND_GAMES, domino, setTrayHooks } from './cardtable.js';
 import { TILES as DM_TILES } from './dominoes.js';
+import { renderMahjong, mahjongHand, mahjongControls, mjTap, MJ_ACTS, mjKind } from './mjview.js';
 import { renderBJ, bjControls, renderUno, unoHand, unoControls, pcard, ccard, money, isWild } from './cardview.js';
 
 // Rack colors to pick from. hi/base/lo/deep shade the plastic, ink is the pressed-in name, text is printing on it.
@@ -736,6 +737,8 @@ function renderSeats() {
     } else if (show && S.game === 'dominoes' && S.dm) {
       const n = (p.hand || []).length;
       obHtml = String(n); obCls += ' show dmcount' + (n === 1 ? ' last' : ''); obTitle = `${n} ${n === 1 ? 'domino' : 'dominoes'} in hand · score ${S.dm.scores[p.pid] || 0} (lowest wins)`;
+    } else if (show && S.game === 'mahjong' && S.mj) {
+      obHtml = String(S.mj.scores[p.pid] || 0); obCls += ' show money'; obTitle = 'Score (highest wins)';
     } else if (show && S.game === 'uno') {
       const n = (p.hand || []).length;
       obHtml = `${ic('cards')}${n}`; obCls += ' show' + (n === 1 ? ' last' : ''); obTitle = `${n} card${n === 1 ? '' : 's'}`;
@@ -828,6 +831,7 @@ function renderCenter() {
   if (S.game === 'idiot') return renderIdiot(box, viewCtx());
   if (S.game === 'hearts') return renderHearts(box, viewCtx());
   if (S.game === 'dominoes') return renderDominoes(box, viewCtx());
+  if (S.game === 'mahjong') return renderMahjong(box, viewCtx());
   if (S.pick) return renderPick(box);
   renderBoard(box);
 }
@@ -903,6 +907,7 @@ const GAME_ART = {
   idiot: () => pcard(1) + pcard(9) + pcard(13),
   hearts: () => pcard(11) + pcard(13) + pcard(25),
   dominoes: () => domino(12, 12, 'v') + domino(5, 9, 'v') + domino(1, 7, 'v'),
+  mahjong: () => mjKind(4) + mjKind(31) + mjKind(13),
   mancala: () => '<span class="artpit"><i class="seed s0"></i><i class="seed s1"></i><i class="seed s2"></i></span><span class="artpit"><i class="seed s3"></i><i class="seed s4"></i></span><span class="artpit"><i class="seed s1"></i><i class="seed s2"></i><i class="seed s0"></i><i class="seed s3"></i></span>',
 };
 const gameArt = (g, cls = '') => `<span class="gart gart-${g} ${cls}" aria-hidden="true">${GAME_ART[g]()}</span>`;
@@ -1033,7 +1038,7 @@ function renderOver(box) {
   const r = S.result || {};
   const rows = S.players.filter(p => p.seat || winsFor(p, g)).sort((a, b) => winsFor(b, g) - winsFor(a, g));
   const bj = g === 'bj' && S.bjEnd;
-  const bg = { chess: S.chess, checkers: S.ck, mancala: S.mc, idiot: S.id, hearts: S.hr, dominoes: S.dm }[g], why = bg && bg.why;
+  const bg = { chess: S.chess, checkers: S.ck, mancala: S.mc, idiot: S.id, hearts: S.hr, dominoes: S.dm, mahjong: S.mj }[g], why = bg && bg.why;
   const money2 = n => (n < 0 ? '−' : n > 0 ? '+' : '') + money(Math.abs(n));
   const table = bj ? `<div class="bjend"><div class="bjrow head"><span>Player</span><span>Money</span><span>Buy-backs</span><span>Up / down</span></div>
       ${S.bjEnd.rows.map(x => `<div class="bjrow ${x.pid === r.pid ? 'win' : ''}" style="${rackStyle(x.rc)}"><span class="wn"><i class="dot"></i>${esc(x.name)}</span><span>${money(x.chips)}</span><span>${x.buy}</span><span class="${x.net > 0 ? 'up' : x.net < 0 ? 'down' : ''}">${money2(x.net)}</span></div>`).join('')}</div>` : '';
@@ -1287,17 +1292,17 @@ function renderMe() {
   // The card games: no rack, but my cards (Color Clash) and that game's buttons.
   const cards = !!(S && S.phase === 'play' && S.game !== 'tiles');
   $('#rack').hidden = cards;
-  $('#hand').hidden = !(cards && (S.game === 'uno' || HAND_GAMES.includes(S.game)) && m && m.seat);
+  $('#hand').hidden = !(cards && (S.game === 'uno' || S.game === 'mahjong' || HAND_GAMES.includes(S.game)) && m && m.seat);
   if (cards) {
     $('#rackTools').innerHTML = '';
-    const ctl = { bj: bjControls, uno: unoControls, idiot: idiotControls, hearts: heartsControls, dominoes: dominoControls }[S.game] || boardControls;
+    const ctl = { bj: bjControls, uno: unoControls, idiot: idiotControls, hearts: heartsControls, dominoes: dominoControls, mahjong: mahjongControls }[S.game] || boardControls;
     c.innerHTML = ctl(viewCtx());
     // Dominoes: the tray's size slider and Fit
     const dmt = S.game === 'dominoes' && m && m.seat;
     $('#dmTools').hidden = !dmt;
     if (dmt) { $('#dmSize').value = A.dz; $('#dmTable').value = A.dtz; }
     $('#dmExtra').innerHTML = dmt ? secretTools() : '';
-    const hand = $('#hand'), draw = { uno: unoHand, idiot: idiotHand, hearts: heartsHand, dominoes: dominoHand }[S.game];
+    const hand = $('#hand'), draw = { uno: unoHand, idiot: idiotHand, hearts: heartsHand, dominoes: dominoHand, mahjong: mahjongHand }[S.game];
     if (draw && !hand.hidden) { hand.className = 'hand'; draw(hand, viewCtx()); hand.classList.toggle('hidetiles', !!(A.hideTiles && S.game === 'dominoes')); }
     return;
   }
@@ -2341,6 +2346,7 @@ document.addEventListener('click', e => {
     return;
   }
   if (act === 'bpit') { send({ t: 'g', a: 'move', i: +b.dataset.i }); return; }
+  if (MJ_ACTS.includes(act)) { const mv = mjTap(A, pid, act, b); if (mv) send({ t: 'g', ...mv }); renderCenter(); renderMe(); return; }
   if (TABLE_ACTS.includes(act)) { const mv = tableTap(A, pid, act, b); if (mv) for (const one of [].concat(mv)) send({ t: 'g', ...one }); renderCenter(); renderMe(); return; }
   if (act === 'bresign') {
     if (A.resignArm && Date.now() - A.resignArm < 4000) { A.resignArm = 0; send({ t: 'g', a: 'resign' }); }

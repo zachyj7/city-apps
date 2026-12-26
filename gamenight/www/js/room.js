@@ -13,11 +13,12 @@ import { MANCALA } from './mancala.js';
 import { IDIOT } from './idiot.js';
 import { HEARTS_GAME } from './hearts.js';
 import { DOMINOES } from './dominoes.js';
+import { MAHJONG } from './mahjong.js';
 
 const CPU_NAMES = ['Ruby', 'Otto', 'Pip', 'Juno', 'Ziggy', 'Nova', 'Bolt', 'Echo'];
 const LEVELS = ['easy', 'medium', 'hard'];
 // The other games' referees (Number Tiles is the code in this file).
-const MODS = { bj: BJ, uno: UNO, chess: CHESS, checkers: CHECKERS, mancala: MANCALA, idiot: IDIOT, hearts: HEARTS_GAME, dominoes: DOMINOES };
+const MODS = { bj: BJ, uno: UNO, chess: CHESS, checkers: CHECKERS, mancala: MANCALA, idiot: IDIOT, hearts: HEARTS_GAME, dominoes: DOMINOES, mahjong: MAHJONG };
 const RPS = ['r', 'p', 's'];
 const rpsBeats = (x, y) => (x === 'r' && y === 's') || (x === 'p' && y === 'r') || (x === 's' && y === 'p');
 
@@ -529,7 +530,7 @@ export class Room {
     if (m.t === 'newgame') {
       if (s.phase !== 'over') return;
       s.phase = 'lobby'; s.table = []; s.pos = {}; s.work = null; s.result = null; s.bj = null; s.uno = null; s.bjEnd = null;
-      s.chess = null; s.ck = null; s.mc = null; s.id = null; s.hr = null; s.dm = null; s.pick = null;
+      s.chess = null; s.ck = null; s.mc = null; s.id = null; s.hr = null; s.dm = null; s.mj = null; s.pick = null;
       s.players = s.players.filter(q => q.on);
       for (const q of s.players) { q.seat = false; q.rack = []; q.hand = []; }
       return this.push();

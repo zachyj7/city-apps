@@ -51,7 +51,7 @@ const ARTICLE = `
 <div class="bhead">
   <p class="bkicker">The Game Night blog</p>
   <h1>Building a family game night with no server at all</h1>
-  <p class="bdeck">An in-depth look at how Game Night is put together: nine games, up to eight people, everyone's
+  <p class="bdeck">An in-depth look at how Game Night is put together: ten games, up to eight people, everyone's
   face around the table, and not a single machine of our own to keep running (the webcams ride on a rented
   video service; more on that below). Every package, service and tool, and why each one is there.</p>
 </div>
@@ -64,7 +64,7 @@ wish list was short and specific. Up to eight players. Everyone's face visible t
 high-contrast enough for poor eyesight. As little text in the playing area as possible. Racks shaped like the
 real wooden wedge racks, with each person's name pressed into the edge. Only wins counted, never points.</p>
 <p>It grew fast. Within a week it had Blackjack and a match-the-color card game, then Chess, Checkers and Mancala,
-then Idiot, Hearts and Mexican Train dominoes with the family's house rules. On 18 November it was renamed, first
+then Idiot, Hearts and Mexican Train dominoes with the family's house rules (Mahjong joined them in December). On 18 November it was renamed, first
 <i>Jensen Games</i> and then <i>Game Night</i>, and old links still forward to the new address.</p>
 <p>The decision that shaped everything else came on day one: <b>there is no server</b>. No backend, no database,
 no accounts, no monthly bill, nothing to patch or restart. The whole app is a folder of static files. The
@@ -125,9 +125,9 @@ upgrade and nothing that can break because a dependency changed.</p>
 <tr><td><code>net.js</code></td><td>Connecting: become the host or join the host, notice when the host disappears, take over.</td></tr>
 <tr><td><code>room.js</code></td><td>The referee: the true state of the table, the lobby, Number Tiles' turns, and dispatch to the other games.</td></tr>
 <tr><td><code>rules.js</code>, <code>ai.js</code></td><td>Number Tiles' rules (valid runs and groups, the opening 30) and its computer players.</td></tr>
-<tr><td><code>bj.js</code>, <code>uno.js</code>, <code>idiot.js</code>, <code>hearts.js</code>, <code>dominoes.js</code></td><td>Referees for the card and domino games, each with its own computer players.</td></tr>
+<tr><td><code>bj.js</code>, <code>uno.js</code>, <code>idiot.js</code>, <code>hearts.js</code>, <code>dominoes.js</code>, <code>mahjong.js</code></td><td>Referees for the card, domino and mahjong games, each with its own computer players.</td></tr>
 <tr><td><code>chess.js</code>, <code>checkers.js</code>, <code>mancala.js</code></td><td>The board games' rules and search-based computer players.</td></tr>
-<tr><td><code>cardview.js</code>, <code>cardtable.js</code>, <code>boardview.js</code></td><td>How each game looks.</td></tr>
+<tr><td><code>cardview.js</code>, <code>cardtable.js</code>, <code>boardview.js</code>, <code>mjview.js</code></td><td>How each game looks.</td></tr>
 <tr><td><code>games.js</code></td><td>The list of games, their settings, player profiles and colors.</td></tr>
 <tr><td><code>video.js</code>, <code>ice.js</code></td><td>Webcams through the video server, and where the relay logins come from.</td></tr>
 <tr><td><code>worker/worker.js</code></td><td>The Cloudflare Worker that keeps the video server's key off the page (not part of the site itself).</td></tr>
@@ -244,7 +244,7 @@ the number of people, never names or faces, and the host can switch the listing 
 </section>
 
 <section id="b-games">
-<h2>Nine games and their computer players</h2>
+<h2>Ten games and their computer players</h2>
 <p>Every game plugs into the referee the same way. <code>games.js</code> lists each game's name, player counts and
 settings. Each game's module provides its rules plus two small hooks: <code>auto</code>, which looks at the state
 and says what should happen by itself next and after how long (a computer's turn, the dealer drawing, the next
@@ -263,6 +263,15 @@ rule and threefold repetition. Checkers and Mancala use the same look-ahead idea
 trains with toy-train markers, a penny for a player who couldn't play, and starting a stuck player's train for
 them). Its trains are laid out on a half-tile grid and snake back on themselves with square turns when they get
 long.</p>
+<p><b>Mahjong</b> (added December 2026) plays Hong Kong rules, the most common style for a home table, with the
+136 tiles and no flowers, always four at the table (computers fill empty seats). After each throw-away, everyone
+who could use the tile gets Win, Pung, Kong or Chow buttons and a few seconds to decide; a win beats a pung or
+kong, which beats a chow. The referee checks a winning hand by trying every way to split the tiles into four sets
+and a pair (plus seven pairs and the thirteen orphans), then scores it with the usual list of faan, capped at 13.
+The host can ask for a smallest winning hand of 1 or 3 faan; by default any winning hand counts. The computer
+players count how many tiles each hand is from ready (the "shanten" number) for every tile they might throw
+away; Hard also counts how many unseen tiles would move it closer. The tiles are drawn as small SVG pictures,
+each suit tile with a big plain number in its corner so it reads at a glance.</p>
 </section>
 
 <section id="b-rack">
@@ -453,6 +462,10 @@ Protocol. Video is tested that way with three to six "players" in one headless C
 WebRTC statistics: frame size, frames a second and data rate for every face. Adding <code>&amp;relay</code> forces
 all video through the TURN relay, to see what a phone on cellular gets, and <code>&amp;worker=</code> points a page
 at a different Worker (on localhost it uses one running on the same computer).</p>
+<p>The referees don't touch the page, so Node can import one directly. Mahjong was checked that way: a short
+script plays dozens of whole games with four computer players and, after every move, counts that all 136 tiles
+are still somewhere (in the wall, a hand, a laid-down set or a discard pile) and that every hand is the right
+size.</p>
 </section>
 
 <section id="b-lessons">
