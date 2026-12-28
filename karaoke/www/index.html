@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#2a0f1a">
+<title>Karaoke</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎤</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header>
+  <h1>Karaoke</h1>
+  <form id="urlForm">
+    <input id="url" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+      aria-label="YouTube link" placeholder="Paste a YouTube link">
+    <button class="main">Sing</button>
+  </form>
+</header>
+<p id="urlError" class="error" role="alert" hidden></p>
+
+<section id="home">
+  <p class="lead">Paste a YouTube link and the lyrics follow along while the video plays.</p>
+  <p>Karaoke versions work too, if you'd rather not sing over the original.</p>
+  <div id="recent" hidden>
+    <h2>Sing again</h2>
+    <ul id="recentList"></ul>
+  </div>
+</section>
+
+<main id="stage" hidden>
+  <section class="side">
+    <div class="video"><div id="player"></div></div>
+    <p id="videoError" class="error" role="alert" hidden></p>
+    <div class="song">
+      <p id="songName"></p>
+      <button id="change">Change lyrics</button>
+      <button id="full" hidden>Full screen</button>
+    </div>
+    <div id="syncTools" hidden>
+      <div class="row">
+        <span>Lyrics timing</span>
+        <button id="sooner" title="Shortcut: [">Sooner</button>
+        <output id="offset">0.0s</output>
+        <button id="later" title="Shortcut: ]">Later</button>
+      </div>
+      <button id="lineUp" aria-pressed="false">Line up by tapping</button>
+      <p id="syncHint" class="hint"></p>
+    </div>
+  </section>
+
+  <section class="words" aria-label="Lyrics">
+    <p id="count" aria-hidden="true"></p>
+    <div id="status" role="status"></div>
+    <div id="lines" tabindex="0" aria-label="Lyrics"></div>
+    <div id="tapBar" hidden>
+      <button id="tapNext" class="main">Tap as each line starts</button>
+      <button id="tapBack">Back a line</button>
+      <button id="tapStop">Cancel</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="picker" aria-labelledby="pickTitle">
+  <div class="dialogHead">
+    <h2 id="pickTitle">Find lyrics</h2>
+    <button id="pickClose">Close</button>
+  </div>
+  <form id="searchForm">
+    <input id="query" type="search" aria-label="Song and artist" placeholder="Song and artist">
+    <button class="main">Search</button>
+  </form>
+  <p id="pickStatus" role="status"></p>
+  <ul id="results"></ul>
+  <details>
+    <summary>Paste your own lyrics</summary>
+    <form id="pasteForm">
+      <textarea id="paste" rows="8" aria-label="Lyrics" placeholder="One line per line. Timed lyrics (LRC) work too."></textarea>
+      <button class="main">Use these lyrics</button>
+    </form>
+  </details>
+</dialog>
+
+<script src="js/lyrics.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
