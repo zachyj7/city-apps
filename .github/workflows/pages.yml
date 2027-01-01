@@ -26,7 +26,6 @@ jobs:
       - uses: actions/configure-pages@v5
       # The City Apps home page (home/www) is the site root, with a page per game at /games/<game>/.
       # Each game itself has its own folder: /clockrate/, /hourfall/, /bigmoney/, /gamenight/.
-      # Dad Trivia (dadtrivia/) is private: do not copy it into the site.
       # Game Night's older addresses send people (and their invite links) on to /gamenight/.
       - name: Assemble site
         run: |
